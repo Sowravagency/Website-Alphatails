@@ -300,20 +300,28 @@
         const formData = new FormData(form);
 
         try {
-            // 1. Save to Supabase contact_enquiries table
+            // 1. Save to Supabase contact table with fallback
             if (typeof _supabase !== 'undefined') {
-                const { error: sbError } = await _supabase
+                const payload = {
+                    full_name: fullName,
+                    phone: phone,
+                    email: email,
+                    subject: subject,
+                    message: message,
+                    status: 'Unread'
+                };
+                let { error: sbError } = await _supabase
                     .from('contact_enquiries')
-                    .insert([{
-                        full_name: fullName,
-                        phone: phone,
-                        email: email,
-                        subject: subject,
-                        message: message,
-                        status: 'Unread'
-                    }]);
+                    .insert([payload]);
 
-                if (sbError) console.error('Supabase enquiry error:', sbError);
+                if (sbError) {
+                    const fallback = await _supabase
+                        .from('contact_inquiries')
+                        .insert([payload]);
+                    if (fallback.error) {
+                        console.warn('Supabase contact notice:', sbError.message, fallback.error.message);
+                    }
+                }
             }
 
             // 2. Also send via Formspree
