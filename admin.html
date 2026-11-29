@@ -39,6 +39,7 @@
         <ul class="nav-links">
             <li><a href="#" class="active" onclick="switchTab('dashboard-tab', event)"><i class="fa-solid fa-chart-pie"></i> Dashboard</a></li>
             <li><a href="#" onclick="switchTab('bookings-tab', event)"><i class="fa-solid fa-calendar-check"></i> Appointments</a></li>
+            <li><a href="#" onclick="switchTab('slots-tab', event)"><i class="fa-solid fa-clock"></i> Grooming Slots & Schedule</a></li>
             <li><a href="#" onclick="switchTab('inventory-tab', event)"><i class="fa-solid fa-boxes-stacked"></i> Products & Stock</a></li>
             <li><a href="#" onclick="switchTab('services-tab', event)"><i class="fa-solid fa-hand-holding-medical"></i> Service Pricing</a></li>
             <li><a href="#" onclick="switchTab('orders-tab', event)"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a></li>
@@ -120,6 +121,118 @@
                     </thead>
                     <tbody id="bookings-table-body">
                         <tr><td colspan="8" style="text-align:center; padding: 20px;">Loading live appointments from Supabase...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 2.5: GROOMING SLOTS & SCHEDULE MANAGEMENT -->
+        <section id="slots-tab" class="tab-section">
+            <div class="section-header">
+                <h2>Grooming Slots & Availability Management</h2>
+                <p>Configure daily grooming slots (default: 9:00 AM, 11:00 AM, 3:00 PM, 5:00 PM), customize timings, and block dates or slots for emergencies or unavailability.</p>
+            </div>
+
+            <!-- GRID: DAILY SLOTS CONFIG + EMERGENCY BLOCKER -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 24px;">
+                
+                <!-- CARD 1: DAILY SLOTS CONFIGURATION -->
+                <div class="form-card" style="margin-bottom: 0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h3><i class="fa-solid fa-clock" style="color: var(--primary); margin-right: 8px;"></i>Daily Grooming Slots</h3>
+                        <span class="badge" style="background: #e6f7f5; color: var(--primary-dark); font-weight: 700;">4 Standard Slots</span>
+                    </div>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 14px;">
+                        These slots appear for customers booking grooming and bath packages. You can adjust timings or toggle active status.
+                    </p>
+                    <div id="admin-slots-list" style="display: flex; flex-direction: column; gap: 10px;">
+                        <div style="text-align: center; color: var(--text-muted); padding: 12px; font-size: 0.85rem;">Loading slots...</div>
+                    </div>
+                    <div style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" onclick="saveGroomingSlotsConfig()" class="btn-primary" style="flex: 1;">
+                            <i class="fa-solid fa-floppy-disk"></i> Save Slot Timings
+                        </button>
+                        <button type="button" onclick="addNewSlotRow()" class="btn-secondary" style="font-size: 0.8rem;">
+                            <i class="fa-solid fa-plus"></i> Add Slot
+                        </button>
+                        <button type="button" onclick="resetDefaultSlots()" class="btn-secondary" style="font-size: 0.8rem;" title="Reset to standard 9am, 11am, 3pm, 5pm">
+                            Reset Defaults
+                        </button>
+                    </div>
+                    <div id="slot-config-status" style="font-size: 0.8rem; font-weight: 600; margin-top: 10px; text-align: center;"></div>
+                </div>
+
+                <!-- CARD 2: EMERGENCY / DATE BLOCKER -->
+                <div class="form-card" style="margin-bottom: 0;">
+                    <h3><i class="fa-solid fa-ban" style="color: var(--danger); margin-right: 8px;"></i>Emergency & Schedule Blocker</h3>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 14px;">
+                        Block a specific date or individual time slot due to emergency, staff leave, or clinic closure. Blocked slots will immediately appear unavailable on the customer booking screen.
+                    </p>
+                    <form id="block-slot-form" onsubmit="handleBlockSlotSubmit(event)" style="display: flex; flex-direction: column; gap: 12px;">
+                        <div class="form-group">
+                            <label>Select Date to Block *</label>
+                            <input type="date" id="block-date-input" required class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
+                        </div>
+                        <div class="form-group">
+                            <label>Slot to Block *</label>
+                            <select id="block-slot-select" required class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
+                                <option value="ALL">Entire Day (All Slots Blocked)</option>
+                                <option value="09:00">09:00 AM Slot</option>
+                                <option value="11:00">11:00 AM Slot</option>
+                                <option value="15:00">03:00 PM Slot</option>
+                                <option value="17:00">05:00 PM Slot</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Reason for Blocking *</label>
+                            <input type="text" id="block-reason-input" required placeholder="e.g. Emergency, Groomer on leave, Maintenance" class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
+                        </div>
+                        <button type="submit" id="block-submit-btn" class="btn-danger" style="margin-top: 4px; padding: 12px; font-weight: 700; cursor: pointer;">
+                            <i class="fa-solid fa-shield-halved mr-1"></i> Block Selected Schedule
+                        </button>
+                        <div id="block-form-status" style="font-size: 0.8rem; font-weight: 600; text-align: center;"></div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- LIVE DAY SCHEDULE INSPECTOR -->
+            <div class="form-card" style="margin-bottom: 24px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                    <div>
+                        <h3><i class="fa-solid fa-calendar-day" style="color: var(--primary); margin-right: 8px;"></i>Live Date Schedule Inspector</h3>
+                        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Inspect real-time bookings & availability for any chosen day.</p>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <label style="font-size: 0.85rem; font-weight: 600;">Date:</label>
+                        <input type="date" id="inspector-date-input" onchange="renderDaySlotInspector(this.value)" style="padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
+                        <button type="button" onclick="setInspectorDateToday()" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Today</button>
+                        <button type="button" onclick="setInspectorDateTomorrow()" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Tomorrow</button>
+                    </div>
+                </div>
+
+                <div id="inspector-slots-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+                    <div style="text-align: center; color: var(--text-muted); padding: 20px; grid-column: 1 / -1;">Pick a date above to inspect slot availability.</div>
+                </div>
+            </div>
+
+            <!-- ACTIVE BLOCKS & EMERGENCY CLOSURES TABLE -->
+            <div class="section-header" style="margin-top: 20px;">
+                <h3>Active Schedule Blocks & Emergency Closures</h3>
+                <p>Manage and unblock dates or slots that were previously taken offline.</p>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date Blocked</th>
+                            <th>Target Slot</th>
+                            <th>Reason / Notice</th>
+                            <th>Created On</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="slot-blocks-table-body">
+                        <tr><td colspan="5" style="text-align:center; padding: 20px;">No active schedule blocks. All slots operating normally.</td></tr>
                     </tbody>
                 </table>
             </div>
