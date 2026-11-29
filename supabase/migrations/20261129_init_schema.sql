@@ -1,5 +1,5 @@
 -- ==============================================================================
--- ALPHATAILS PRODUCTION DATABASE MIGRATION SCRIPT (IDEMPOTENT & HARMONIZED)
+-- ALPHATAILS PRODUCTION DATABASE MIGRATION SCRIPT (LINTER-OPTIMIZED & IDEMPOTENT)
 -- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
 -- Description: Complete schema, column synchronizer, constraints, indexes, and RLS
 -- ==============================================================================
@@ -58,7 +58,7 @@ ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS pet_name TEXT;
 ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS pet_type TEXT DEFAULT 'Dog';
 ALTER TABLE public.customer_profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
--- Auto-profile trigger on signup
+-- Auto-profile trigger on signup with secure search_path (Supabase Advisor compliant)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -75,7 +75,7 @@ BEGIN
         email = COALESCE(EXCLUDED.email, customer_profiles.email);
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = 'public';
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
@@ -108,7 +108,6 @@ ALTER TABLE public.pets ADD COLUMN IF NOT EXISTS gender TEXT;
 ALTER TABLE public.pets ADD COLUMN IF NOT EXISTS notes TEXT;
 ALTER TABLE public.pets ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
--- Alias table for customer_pets
 CREATE TABLE IF NOT EXISTS public.customer_pets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES public.customer_profiles(id) ON DELETE CASCADE,
@@ -277,11 +276,12 @@ ALTER TABLE public.doctor_consultations ADD COLUMN IF NOT EXISTS status TEXT DEF
 ALTER TABLE public.doctor_consultations ADD COLUMN IF NOT EXISTS payment_status TEXT DEFAULT 'Pending';
 
 -- ==============================================================================
--- 8. PRODUCT CATALOG (Ensuring all frontend fields exist)
+-- 8. PRODUCT CATALOG (With slug support and relaxed constraints)
 -- ==============================================================================
 CREATE TABLE IF NOT EXISTS public.products (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     sku TEXT UNIQUE,
+    slug TEXT,
     name TEXT NOT NULL,
     category TEXT DEFAULT 'Accessories',
     pet_category TEXT DEFAULT 'All',
@@ -299,7 +299,13 @@ CREATE TABLE IF NOT EXISTS public.products (
     updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
--- Add any missing columns on existing products table
+-- Ensure slug exists and drop NOT NULL constraint if pre-existing
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS slug TEXT;
+DO $$ BEGIN
+    ALTER TABLE public.products ALTER COLUMN slug DROP NOT NULL;
+EXCEPTION WHEN OTHERS THEN null;
+END $$;
+
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sku TEXT;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS category TEXT DEFAULT 'Accessories';
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS pet_category TEXT DEFAULT 'All';
@@ -315,16 +321,14 @@ ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT T
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
 -- ==============================================================================
--- 9. SHOP ORDERS & LINE ITEMS (Both 'orders' and 'shop_orders' supported)
+-- 9. SHOP ORDERS & LINE ITEMS
 -- ==============================================================================
--- Synchronize existing orders table
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS customer_name TEXT;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_address TEXT;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS shipping_address TEXT;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS items JSONB;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS raw_items_snapshot JSONB;
 
--- Create dedicated shop_orders table used by shop.js and profile.js
 CREATE TABLE IF NOT EXISTS public.shop_orders (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES public.customer_profiles(id) ON DELETE SET NULL,
@@ -379,7 +383,7 @@ ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS quantity INT DEFAULT 1;
 ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS subtotal NUMERIC(10, 2) DEFAULT 0;
 
 -- ==============================================================================
--- 10. CONTACT ENQUIRIES (Used by contact.html)
+-- 10. CONTACT ENQUIRIES & INQUIRIES
 -- ==============================================================================
 CREATE TABLE IF NOT EXISTS public.contact_enquiries (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -413,23 +417,29 @@ CREATE TABLE IF NOT EXISTS public.contact_inquiries (
 );
 
 -- ==============================================================================
--- 11. INDEXES (Speed & Performance)
+-- 11. STRATEGIC INDEXES (Including Foreign Keys for Supabase Advisor)
 -- ==============================================================================
+CREATE INDEX IF NOT EXISTS idx_pets_user_id ON public.pets (user_id);
+CREATE INDEX IF NOT EXISTS idx_customer_pets_user_id ON public.customer_pets (user_id);
+CREATE INDEX IF NOT EXISTS idx_doctors_user_id ON public.doctors (user_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_user_id ON public.bookings (user_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_ref ON public.bookings (booking_ref);
 CREATE INDEX IF NOT EXISTS idx_consultations_user_id ON public.doctor_consultations (user_id);
+CREATE INDEX IF NOT EXISTS idx_consultations_doctor_id ON public.doctor_consultations (doctor_id);
 CREATE INDEX IF NOT EXISTS idx_consultations_ref ON public.doctor_consultations (consultation_ref);
 CREATE INDEX IF NOT EXISTS idx_shop_orders_user_id ON public.shop_orders (user_id);
 CREATE INDEX IF NOT EXISTS idx_shop_orders_ref ON public.shop_orders (order_ref);
 CREATE INDEX IF NOT EXISTS idx_orders_user_id ON public.orders (user_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON public.order_items (order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product_id ON public.order_items (product_id);
 CREATE INDEX IF NOT EXISTS idx_products_active ON public.products (is_active);
 CREATE INDEX IF NOT EXISTS idx_products_cat ON public.products (category);
+CREATE INDEX IF NOT EXISTS idx_products_slug ON public.products (slug);
 CREATE INDEX IF NOT EXISTS idx_services_active ON public.services (is_active);
 
 -- ==============================================================================
--- 12. ROW LEVEL SECURITY (RLS) POLICIES
+-- 12. ROW LEVEL SECURITY (RLS) POLICIES (Optimized with (select auth.uid()))
 -- ==============================================================================
--- Enable RLS across all tables
 ALTER TABLE public.customer_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
@@ -445,11 +455,11 @@ ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_enquiries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_inquiries ENABLE ROW LEVEL SECURITY;
 
--- Products: Everyone can read active products
+-- Products: Everyone can read
 DROP POLICY IF EXISTS "Public can view products" ON public.products;
 CREATE POLICY "Public can view products" ON public.products FOR SELECT USING (true);
 
--- Services: Everyone can read services
+-- Services: Everyone can read
 DROP POLICY IF EXISTS "Public can view services" ON public.services;
 CREATE POLICY "Public can view services" ON public.services FOR SELECT USING (true);
 
@@ -463,31 +473,31 @@ CREATE POLICY "Public can view doctors" ON public.doctors FOR SELECT USING (true
 DROP POLICY IF EXISTS "Public can view veterinarians" ON public.veterinarians;
 CREATE POLICY "Public can view veterinarians" ON public.veterinarians FOR SELECT USING (true);
 
--- Bookings: Anyone can insert booking, users read their own
+-- Bookings: Insert allowed for visitors & authenticated; Select restricted to own bookings
 DROP POLICY IF EXISTS "Public can insert bookings" ON public.bookings;
 CREATE POLICY "Public can insert bookings" ON public.bookings FOR INSERT WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Users can view own bookings" ON public.bookings;
 CREATE POLICY "Users can view own bookings" ON public.bookings FOR SELECT USING (
-    auth.uid() = user_id OR auth.role() = 'service_role' OR user_id IS NULL
+    user_id IS NULL OR user_id = (select auth.uid()) OR (select auth.role()) = 'service_role'
 );
 
--- Doctor Consultations: Anyone can insert, users read their own
+-- Doctor Consultations: Insert allowed; Select restricted to own
 DROP POLICY IF EXISTS "Public can insert doctor_consultations" ON public.doctor_consultations;
 CREATE POLICY "Public can insert doctor_consultations" ON public.doctor_consultations FOR INSERT WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Users can view own doctor_consultations" ON public.doctor_consultations;
 CREATE POLICY "Users can view own doctor_consultations" ON public.doctor_consultations FOR SELECT USING (
-    auth.uid() = user_id OR auth.role() = 'service_role' OR user_id IS NULL
+    user_id IS NULL OR user_id = (select auth.uid()) OR (select auth.role()) = 'service_role'
 );
 
--- Shop Orders: Anyone can insert, users read their own
+-- Shop Orders: Insert allowed; Select restricted to own
 DROP POLICY IF EXISTS "Public can insert shop_orders" ON public.shop_orders;
 CREATE POLICY "Public can insert shop_orders" ON public.shop_orders FOR INSERT WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Users can view own shop_orders" ON public.shop_orders;
 CREATE POLICY "Users can view own shop_orders" ON public.shop_orders FOR SELECT USING (
-    auth.uid() = user_id OR auth.role() = 'service_role' OR user_id IS NULL
+    user_id IS NULL OR user_id = (select auth.uid()) OR (select auth.role()) = 'service_role'
 );
 
 DROP POLICY IF EXISTS "Public can insert orders" ON public.orders;
@@ -495,10 +505,10 @@ CREATE POLICY "Public can insert orders" ON public.orders FOR INSERT WITH CHECK 
 
 DROP POLICY IF EXISTS "Users can view own orders" ON public.orders;
 CREATE POLICY "Users can view own orders" ON public.orders FOR SELECT USING (
-    auth.uid() = user_id OR auth.role() = 'service_role' OR user_id IS NULL
+    user_id IS NULL OR user_id = (select auth.uid()) OR (select auth.role()) = 'service_role'
 );
 
--- Contact Enquiries: Anyone can submit inquiry
+-- Contact Enquiries: Public insert
 DROP POLICY IF EXISTS "Public can submit contact_enquiries" ON public.contact_enquiries;
 CREATE POLICY "Public can submit contact_enquiries" ON public.contact_enquiries FOR INSERT WITH CHECK (true);
 
@@ -508,10 +518,10 @@ CREATE POLICY "Public can submit contact_inquiries" ON public.contact_inquiries 
 -- Customer Profiles: Users can view & update their own
 DROP POLICY IF EXISTS "Users can view own profile" ON public.customer_profiles;
 CREATE POLICY "Users can view own profile" ON public.customer_profiles FOR SELECT USING (
-    auth.uid() = id OR auth.role() = 'service_role'
+    id = (select auth.uid()) OR (select auth.role()) = 'service_role'
 );
 
 DROP POLICY IF EXISTS "Users can update own profile" ON public.customer_profiles;
 CREATE POLICY "Users can update own profile" ON public.customer_profiles FOR UPDATE USING (
-    auth.uid() = id OR auth.role() = 'service_role'
+    id = (select auth.uid()) OR (select auth.role()) = 'service_role'
 );

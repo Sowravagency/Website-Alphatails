@@ -1,5 +1,5 @@
 -- ==============================================================================
--- ALPHATAILS PRODUCTION SEED DATA (HARMONIZED)
+-- ALPHATAILS PRODUCTION SEED DATA (HARMONIZED & COMPLETE)
 -- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
 -- ==============================================================================
 
@@ -129,11 +129,28 @@ VALUES
 ('Hygiene', 'Anal Gland Expression & Cleaning', 'Safe professional expression by veterinary nurse avoiding impaction.', 300.00, 15, true)
 ON CONFLICT DO NOTHING;
 
--- 3. SEED PRODUCTS & INVENTORY
-INSERT INTO public.products (sku, name, category, pet_category, pet_type, brand, price, mrp, stock, stock_quantity, badge, image_url, description, is_active)
+-- 3. SEED PRODUCTS & INVENTORY (With Explicit slug values for NOT-NULL compliance)
+INSERT INTO public.products (
+    sku,
+    slug,
+    name,
+    category,
+    pet_category,
+    pet_type,
+    brand,
+    price,
+    mrp,
+    stock,
+    stock_quantity,
+    badge,
+    image_url,
+    description,
+    is_active
+)
 VALUES
 (
     'DOG-FOOD-01',
+    'royal-canin-maxi-adult-dry-dog-food-4kg',
     'Royal Canin Maxi Adult Dry Dog Food (4 kg)',
     'dogfood',
     'dog',
@@ -150,6 +167,7 @@ VALUES
 ),
 (
     'MED-TICK-01',
+    'bravecto-chewable-tick-flea-tablet-dogs',
     'Bravecto Chewable Tick & Flea Tablet for Dogs',
     'deworming',
     'dog',
@@ -166,6 +184,7 @@ VALUES
 ),
 (
     'DOG-FOOD-02',
+    'pedigree-pro-expert-nutrition-chicken-rice-3kg',
     'Pedigree Pro Expert Nutrition Chicken & Rice (3 kg)',
     'dogfood',
     'dog',
@@ -182,6 +201,7 @@ VALUES
 ),
 (
     'MED-DEWORM-01',
+    'drontal-plus-tasty-bone-deworming-tablets-pack-of-4',
     'Drontal Plus Tasty Bone Deworming Tablets (Pack of 4)',
     'deworming',
     'dog',
@@ -198,6 +218,7 @@ VALUES
 ),
 (
     'ACC-HARNESS-01',
+    'tactical-padded-no-pull-dog-harness-all-sizes',
     'Tactical Padded No-Pull Dog Harness (All Sizes)',
     'Accessories',
     'dog',
@@ -214,6 +235,7 @@ VALUES
 ),
 (
     'GROOM-SHAMPOO-01',
+    'herbal-neem-aloe-vera-anti-tick-dog-shampoo-250ml',
     'Herbal Neem & Aloe Vera Anti-Tick Dog Shampoo (250ml)',
     'Grooming',
     'All',
@@ -230,6 +252,7 @@ VALUES
 ),
 (
     'TOY-CHEW-01',
+    'ultra-durable-rubber-dental-bone-chew-toy',
     'Ultra-Durable Rubber Dental Bone Chew Toy',
     'Toys',
     'dog',
@@ -246,6 +269,7 @@ VALUES
 ),
 (
     'BED-ORTHO-01',
+    'orthopedic-memory-foam-pet-bed-waterproof-liner',
     'Orthopedic Memory Foam Pet Bed (Waterproof Liner)',
     'Bedding',
     'All',
@@ -261,10 +285,12 @@ VALUES
     true
 )
 ON CONFLICT (sku) DO UPDATE SET
+    slug = EXCLUDED.slug,
     name = EXCLUDED.name,
     category = EXCLUDED.category,
     pet_category = EXCLUDED.pet_category,
     pet_type = EXCLUDED.pet_type,
+    brand = EXCLUDED.brand,
     price = EXCLUDED.price,
     mrp = EXCLUDED.mrp,
     stock = EXCLUDED.stock,
