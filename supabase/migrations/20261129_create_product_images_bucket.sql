@@ -24,14 +24,31 @@ CREATE POLICY "Public Read Product Images"
 ON storage.objects FOR SELECT
 USING (bucket_id = 'product-images');
 
--- 3. Allow authenticated admins and anon client to upload product images
+-- 3. Allow only authenticated admins and service_role to upload product images
 DROP POLICY IF EXISTS "Allow Upload Product Images" ON storage.objects;
-CREATE POLICY "Allow Upload Product Images"
+DROP POLICY IF EXISTS "Admin Upload Product Images" ON storage.objects;
+CREATE POLICY "Admin Upload Product Images"
 ON storage.objects FOR INSERT
-WITH CHECK (bucket_id = 'product-images');
+WITH CHECK (
+    bucket_id = 'product-images'
+    AND ((SELECT public.is_admin()) OR (SELECT auth.role()) = 'service_role')
+);
 
--- 4. Allow updating / overwriting product images
+-- 4. Allow only authenticated admins and service_role to update product images
 DROP POLICY IF EXISTS "Allow Update Product Images" ON storage.objects;
-CREATE POLICY "Allow Update Product Images"
+DROP POLICY IF EXISTS "Admin Update Product Images" ON storage.objects;
+CREATE POLICY "Admin Update Product Images"
 ON storage.objects FOR UPDATE
-USING (bucket_id = 'product-images');
+USING (
+    bucket_id = 'product-images'
+    AND ((SELECT public.is_admin()) OR (SELECT auth.role()) = 'service_role')
+);
+
+-- 5. Allow only authenticated admins and service_role to delete product images
+DROP POLICY IF EXISTS "Admin Delete Product Images" ON storage.objects;
+CREATE POLICY "Admin Delete Product Images"
+ON storage.objects FOR DELETE
+USING (
+    bucket_id = 'product-images'
+    AND ((SELECT public.is_admin()) OR (SELECT auth.role()) = 'service_role')
+);

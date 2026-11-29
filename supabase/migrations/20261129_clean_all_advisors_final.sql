@@ -193,7 +193,6 @@ USING (
     (SELECT public.is_admin())
     OR (SELECT auth.role()) = 'service_role'
     OR (user_id IS NOT NULL AND user_id = (SELECT auth.uid()))
-    OR user_id IS NULL
 );
 
 CREATE POLICY "bookings_insert_policy"
@@ -224,7 +223,6 @@ USING (
     (SELECT public.is_admin())
     OR (SELECT auth.role()) = 'service_role'
     OR (user_id IS NOT NULL AND user_id = (SELECT auth.uid()))
-    OR user_id IS NULL
 );
 
 CREATE POLICY "consultations_insert_policy"
@@ -255,7 +253,6 @@ USING (
     (SELECT public.is_admin())
     OR (SELECT auth.role()) = 'service_role'
     OR (user_id IS NOT NULL AND user_id = (SELECT auth.uid()))
-    OR user_id IS NULL
 );
 
 CREATE POLICY "shop_orders_insert_policy"
@@ -318,7 +315,11 @@ END $$;
 -- ------------------------------------------------------------------------------
 CREATE POLICY "profiles_select_policy"
 ON public.customer_profiles FOR SELECT
-USING (true);
+USING (
+    id = (SELECT auth.uid()) 
+    OR (SELECT public.is_admin()) 
+    OR (SELECT auth.role()) = 'service_role'
+);
 
 CREATE POLICY "profiles_insert_policy"
 ON public.customer_profiles FOR INSERT
@@ -335,7 +336,12 @@ USING (
     OR (SELECT auth.role()) = 'service_role'
 )
 WITH CHECK (
-    id IS NOT NULL
+    id = (SELECT auth.uid()) 
+    AND (
+        (SELECT public.is_admin()) 
+        OR (SELECT auth.role()) = 'service_role'
+        OR (role IS DISTINCT FROM 'admin')
+    )
 );
 
 -- ------------------------------------------------------------------------------
@@ -404,7 +410,10 @@ END $$;
 -- ------------------------------------------------------------------------------
 CREATE POLICY "contact_enquiries_select_policy"
 ON public.contact_enquiries FOR SELECT
-USING (true);
+USING (
+    (SELECT public.is_admin())
+    OR (SELECT auth.role()) = 'service_role'
+);
 
 CREATE POLICY "contact_enquiries_insert_policy"
 ON public.contact_enquiries FOR INSERT
@@ -417,7 +426,7 @@ WITH CHECK (
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'contact_inquiries') THEN
-        EXECUTE 'CREATE POLICY "contact_inquiries_select_policy" ON public.contact_inquiries FOR SELECT USING (true)';
+        EXECUTE 'CREATE POLICY "contact_inquiries_select_policy" ON public.contact_inquiries FOR SELECT USING ((SELECT public.is_admin()) OR (SELECT auth.role()) = ''service_role'')';
         EXECUTE 'CREATE POLICY "contact_inquiries_insert_policy" ON public.contact_inquiries FOR INSERT WITH CHECK (full_name IS NOT NULL AND phone IS NOT NULL AND message IS NOT NULL)';
     END IF;
 EXCEPTION WHEN OTHERS THEN NULL;
