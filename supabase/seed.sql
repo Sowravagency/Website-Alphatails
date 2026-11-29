@@ -1,135 +1,11 @@
 -- ==============================================================================
--- ALPHATAILS PRODUCTION SEED DATA (HARMONIZED & COMPLETE)
+-- ALPHATAILS COMPLETE PRODUCTION SEED SCRIPT
 -- Target Project: https://hknuzqtfqpfulsgaqnhh.supabase.co
 -- ==============================================================================
 
--- 1. SEED DOCTORS & VETERINARIANS
-INSERT INTO public.doctors (full_name, name, degrees, specialty, years_experience, rating, image_url, consultation_fee, is_active)
-VALUES
-(
-    'Dr. Anudeep',
-    'Dr. Anudeep',
-    'BVSc & AH, WVS',
-    'General Physician and Surgeon',
-    8,
-    4.9,
-    'https://res.cloudinary.com/koa1q8pv/image/upload/v1792399788/WhatsApp_Image_2026-10-19_at_7.47.33_AM_2.jpg',
-    299.00,
-    true
-),
-(
-    'Dr. Sneha Reddy',
-    'Dr. Sneha Reddy',
-    'MVSc',
-    'Veterinary Dermatologist & Allergist',
-    6,
-    4.9,
-    'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=600&q=80',
-    499.00,
-    true
-),
-(
-    'Dr. Vikram Rao',
-    'Dr. Vikram Rao',
-    'BVSc & AH',
-    'Senior Orthopedic Surgeon',
-    10,
-    4.8,
-    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80',
-    799.00,
-    true
-),
-(
-    'Dr. Priyanka Sharma',
-    'Dr. Priyanka Sharma',
-    'MVSc',
-    'Internal Medicine & Feline Care',
-    7,
-    4.9,
-    'https://images.unsplash.com/photo-1594824813506-69278917e8ff?auto=format&fit=crop&w=600&q=80',
-    399.00,
-    true
-)
-ON CONFLICT DO NOTHING;
-
-INSERT INTO public.veterinarians (name, degrees, specialty, years_experience, rating, image_url, consultation_fee, is_active)
-VALUES
-(
-    'Dr. Anudeep',
-    'BVSc & AH, WVS',
-    'General Physician and Surgeon',
-    8,
-    4.9,
-    'https://res.cloudinary.com/koa1q8pv/image/upload/v1792399788/WhatsApp_Image_2026-10-19_at_7.47.33_AM_2.jpg',
-    299.00,
-    true
-),
-(
-    'Dr. Sneha Reddy',
-    'MVSc',
-    'Veterinary Dermatologist & Allergist',
-    6,
-    4.9,
-    'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=600&q=80',
-    499.00,
-    true
-),
-(
-    'Dr. Vikram Rao',
-    'BVSc & AH',
-    'Senior Orthopedic Surgeon',
-    10,
-    4.8,
-    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80',
-    799.00,
-    true
-),
-(
-    'Dr. Priyanka Sharma',
-    'MVSc',
-    'Internal Medicine & Feline Care',
-    7,
-    4.9,
-    'https://images.unsplash.com/photo-1594824813506-69278917e8ff?auto=format&fit=crop&w=600&q=80',
-    399.00,
-    true
-)
-ON CONFLICT DO NOTHING;
-
--- 2. SEED SERVICES & CLINIC SERVICES
-INSERT INTO public.services (category, name, description, price, base_price, duration_minutes, is_active)
-VALUES
-('Deworming', 'Puppy / Kitten Single Deworming Dose', 'Routine internal parasite control dose customized to pet weight.', 149.00, 149.00, 15, true),
-('Deworming', 'Adult Dog / Cat Broad-Spectrum Deworming', 'Comprehensive tapeworm, hookworm, and roundworm treatment.', 299.00, 299.00, 15, true),
-('Tick Treatment', 'Spot-On Anti-Tick & Flea Treatment', 'Fast-acting topical formulation providing 30-day continuous protection.', 350.00, 350.00, 20, true),
-('Tick Treatment', 'Full Body Medicated Anti-Tick Dip Bath', 'Complete eradication bath for severe infestation with gentle coat wash.', 799.00, 799.00, 45, true),
-('Vaccination', '7-in-1 / 9-in-1 Annual Booster Vaccine', 'Core DHPPiL vaccine with health certification and digital card.', 799.00, 799.00, 20, true),
-('Vaccination', 'Anti-Rabies Primary / Booster Dose', 'Mandatory safe immunization with official municipal booklet registration.', 499.00, 499.00, 15, true),
-('Grooming', 'Standard Full Styling & Haircut Package', 'Breed-standard scissor styling, ear cleaning, and sanitary trimming.', 1500.00, 1500.00, 60, true),
-('Grooming', 'Full Dematting & Coat Restore Therapy', 'Painless knot detangling, skin soothing serum, and paw balm therapy.', 2200.00, 2200.00, 90, true),
-('Bathing & Drying', 'Organic Fresh Bath & High-Velocity Blowdry', 'Hypoallergenic botanical shampoo, warm water bath, and fluff dry.', 499.00, 499.00, 40, true),
-('Premium & Medicated Bathing', 'Antiseptic & Fungal Relief Medicated Bath', 'Veterinary prescription medicated bath targeting skin dermatitis.', 699.00, 699.00, 50, true),
-('Spa', 'Aromatherapy Paw & Coat Spa Treatment', 'Relaxing essential oil massage, coat shine conditioner, and nail trim.', 499.00, 499.00, 30, true),
-('Hygiene', 'Anal Gland Expression & Cleaning', 'Safe professional expression by veterinary nurse avoiding impaction.', 300.00, 300.00, 15, true)
-ON CONFLICT DO NOTHING;
-
-INSERT INTO public.clinic_services (category, name, description, base_price, duration_minutes, is_active)
-VALUES
-('Deworming', 'Puppy / Kitten Single Deworming Dose', 'Routine internal parasite control dose customized to pet weight.', 149.00, 15, true),
-('Deworming', 'Adult Dog / Cat Broad-Spectrum Deworming', 'Comprehensive tapeworm, hookworm, and roundworm treatment.', 299.00, 15, true),
-('Tick Treatment', 'Spot-On Anti-Tick & Flea Treatment', 'Fast-acting topical formulation providing 30-day continuous protection.', 350.00, 20, true),
-('Tick Treatment', 'Full Body Medicated Anti-Tick Dip Bath', 'Complete eradication bath for severe infestation with gentle coat wash.', 799.00, 45, true),
-('Vaccination', '7-in-1 / 9-in-1 Annual Booster Vaccine', 'Core DHPPiL vaccine with health certification and digital card.', 799.00, 20, true),
-('Vaccination', 'Anti-Rabies Primary / Booster Dose', 'Mandatory safe immunization with official municipal booklet registration.', 499.00, 15, true),
-('Grooming', 'Standard Full Styling & Haircut Package', 'Breed-standard scissor styling, ear cleaning, and sanitary trimming.', 1500.00, 60, true),
-('Grooming', 'Full Dematting & Coat Restore Therapy', 'Painless knot detangling, skin soothing serum, and paw balm therapy.', 2200.00, 90, true),
-('Bathing & Drying', 'Organic Fresh Bath & High-Velocity Blowdry', 'Hypoallergenic botanical shampoo, warm water bath, and fluff dry.', 499.00, 40, true),
-('Premium & Medicated Bathing', 'Antiseptic & Fungal Relief Medicated Bath', 'Veterinary prescription medicated bath targeting skin dermatitis.', 699.00, 50, true),
-('Spa', 'Aromatherapy Paw & Coat Spa Treatment', 'Relaxing essential oil massage, coat shine conditioner, and nail trim.', 499.00, 30, true),
-('Hygiene', 'Anal Gland Expression & Cleaning', 'Safe professional expression by veterinary nurse avoiding impaction.', 300.00, 15, true)
-ON CONFLICT DO NOTHING;
-
--- 3. SEED PRODUCTS & INVENTORY (With Explicit slug values for NOT-NULL compliance)
+-- ==============================================================================
+-- 1. SEED PRODUCTS CATALOG (8 Verified Items with Slugs)
+-- ==============================================================================
 INSERT INTO public.products (
     sku,
     slug,
@@ -299,3 +175,133 @@ ON CONFLICT (sku) DO UPDATE SET
     image_url = EXCLUDED.image_url,
     description = EXCLUDED.description,
     is_active = EXCLUDED.is_active;
+
+-- ==============================================================================
+-- 2. SEED DOCTORS & VETERINARIANS
+-- ==============================================================================
+INSERT INTO public.doctors (full_name, name, degrees, specialty, years_experience, rating, image_url, consultation_fee, is_active)
+VALUES
+(
+    'Dr. Anudeep',
+    'Dr. Anudeep',
+    'BVSc & AH, WVS',
+    'General Physician and Surgeon',
+    8,
+    4.9,
+    'https://res.cloudinary.com/koa1q8pv/image/upload/v1792399788/WhatsApp_Image_2026-10-19_at_7.47.33_AM_2.jpg',
+    299.00,
+    true
+),
+(
+    'Dr. Sneha Reddy',
+    'Dr. Sneha Reddy',
+    'MVSc',
+    'Veterinary Dermatologist & Allergist',
+    6,
+    4.9,
+    'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=600&q=80',
+    499.00,
+    true
+),
+(
+    'Dr. Vikram Rao',
+    'Dr. Vikram Rao',
+    'BVSc & AH',
+    'Senior Orthopedic Surgeon',
+    10,
+    4.8,
+    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80',
+    799.00,
+    true
+),
+(
+    'Dr. Priyanka Sharma',
+    'Dr. Priyanka Sharma',
+    'MVSc',
+    'Internal Medicine & Feline Care',
+    7,
+    4.9,
+    'https://images.unsplash.com/photo-1594824813506-69278917e8ff?auto=format&fit=crop&w=600&q=80',
+    399.00,
+    true
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO public.veterinarians (name, degrees, specialty, years_experience, rating, image_url, consultation_fee, is_active)
+VALUES
+(
+    'Dr. Anudeep',
+    'BVSc & AH, WVS',
+    'General Physician and Surgeon',
+    8,
+    4.9,
+    'https://res.cloudinary.com/koa1q8pv/image/upload/v1792399788/WhatsApp_Image_2026-10-19_at_7.47.33_AM_2.jpg',
+    299.00,
+    true
+),
+(
+    'Dr. Sneha Reddy',
+    'MVSc',
+    'Veterinary Dermatologist & Allergist',
+    6,
+    4.9,
+    'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=600&q=80',
+    499.00,
+    true
+),
+(
+    'Dr. Vikram Rao',
+    'BVSc & AH',
+    'Senior Orthopedic Surgeon',
+    10,
+    4.8,
+    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80',
+    799.00,
+    true
+),
+(
+    'Dr. Priyanka Sharma',
+    'MVSc',
+    'Internal Medicine & Feline Care',
+    7,
+    4.9,
+    'https://images.unsplash.com/photo-1594824813506-69278917e8ff?auto=format&fit=crop&w=600&q=80',
+    399.00,
+    true
+)
+ON CONFLICT DO NOTHING;
+
+-- ==============================================================================
+-- 3. SEED SERVICES & CLINIC SERVICES
+-- ==============================================================================
+INSERT INTO public.services (category, name, description, price, base_price, duration_minutes, is_active)
+VALUES
+('Deworming', 'Puppy / Kitten Single Deworming Dose', 'Routine internal parasite control dose customized to pet weight.', 149.00, 149.00, 15, true),
+('Deworming', 'Adult Dog / Cat Broad-Spectrum Deworming', 'Comprehensive tapeworm, hookworm, and roundworm treatment.', 299.00, 299.00, 15, true),
+('Tick Treatment', 'Spot-On Anti-Tick & Flea Treatment', 'Fast-acting topical formulation providing 30-day continuous protection.', 350.00, 350.00, 20, true),
+('Tick Treatment', 'Full Body Medicated Anti-Tick Dip Bath', 'Complete eradication bath for severe infestation with gentle coat wash.', 799.00, 799.00, 45, true),
+('Vaccination', '7-in-1 / 9-in-1 Annual Booster Vaccine', 'Core DHPPiL vaccine with health certification and digital card.', 799.00, 799.00, 20, true),
+('Vaccination', 'Anti-Rabies Primary / Booster Dose', 'Mandatory safe immunization with official municipal booklet registration.', 499.00, 499.00, 15, true),
+('Grooming', 'Standard Full Styling & Haircut Package', 'Breed-standard scissor styling, ear cleaning, and sanitary trimming.', 1500.00, 1500.00, 60, true),
+('Grooming', 'Full Dematting & Coat Restore Therapy', 'Painless knot detangling, skin soothing serum, and paw balm therapy.', 2200.00, 2200.00, 90, true),
+('Bathing & Drying', 'Organic Fresh Bath & High-Velocity Blowdry', 'Hypoallergenic botanical shampoo, warm water bath, and fluff dry.', 499.00, 499.00, 40, true),
+('Premium & Medicated Bathing', 'Antiseptic & Fungal Relief Medicated Bath', 'Veterinary prescription medicated bath targeting skin dermatitis.', 699.00, 699.00, 50, true),
+('Spa', 'Aromatherapy Paw & Coat Spa Treatment', 'Relaxing essential oil massage, coat shine conditioner, and nail trim.', 499.00, 499.00, 30, true),
+('Hygiene', 'Anal Gland Expression & Cleaning', 'Safe professional expression by veterinary nurse avoiding impaction.', 300.00, 300.00, 15, true)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO public.clinic_services (category, name, description, base_price, duration_minutes, is_active)
+VALUES
+('Deworming', 'Puppy / Kitten Single Deworming Dose', 'Routine internal parasite control dose customized to pet weight.', 149.00, 15, true),
+('Deworming', 'Adult Dog / Cat Broad-Spectrum Deworming', 'Comprehensive tapeworm, hookworm, and roundworm treatment.', 299.00, 15, true),
+('Tick Treatment', 'Spot-On Anti-Tick & Flea Treatment', 'Fast-acting topical formulation providing 30-day continuous protection.', 350.00, 20, true),
+('Tick Treatment', 'Full Body Medicated Anti-Tick Dip Bath', 'Complete eradication bath for severe infestation with gentle coat wash.', 799.00, 45, true),
+('Vaccination', '7-in-1 / 9-in-1 Annual Booster Vaccine', 'Core DHPPiL vaccine with health certification and digital card.', 799.00, 20, true),
+('Vaccination', 'Anti-Rabies Primary / Booster Dose', 'Mandatory safe immunization with official municipal booklet registration.', 499.00, 15, true),
+('Grooming', 'Standard Full Styling & Haircut Package', 'Breed-standard scissor styling, ear cleaning, and sanitary trimming.', 1500.00, 60, true),
+('Grooming', 'Full Dematting & Coat Restore Therapy', 'Painless knot detangling, skin soothing serum, and paw balm therapy.', 2200.00, 90, true),
+('Bathing & Drying', 'Organic Fresh Bath & High-Velocity Blowdry', 'Hypoallergenic botanical shampoo, warm water bath, and fluff dry.', 499.00, 40, true),
+('Premium & Medicated Bathing', 'Antiseptic & Fungal Relief Medicated Bath', 'Veterinary prescription medicated bath targeting skin dermatitis.', 699.00, 50, true),
+('Spa', 'Aromatherapy Paw & Coat Spa Treatment', 'Relaxing essential oil massage, coat shine conditioner, and nail trim.', 499.00, 30, true),
+('Hygiene', 'Anal Gland Expression & Cleaning', 'Safe professional expression by veterinary nurse avoiding impaction.', 300.00, 15, true)
+ON CONFLICT DO NOTHING;
