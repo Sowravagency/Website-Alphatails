@@ -62,16 +62,16 @@
                     <span id="cartCount" class="cart-badge">0</span>
                 </button>
 
+                <!-- Dynamic Header Auth Area -->
+                <div id="headerAuthArea">
+                    <a href="login.html" class="btn-header-login">
+                        <i class="fa-solid fa-arrow-right-to-bracket text-[#0f766e]"></i>
+                        <span>Login</span>
+                    </a>
+                </div>
+
                 <!-- Book Now Button -->
                 <a href="booking.html" class="btn-primary header-cta">Book Now</a>
-
-                <!-- My Profile Button (Desktop only; hidden on mobile) -->
-                <a href="profile.html"
-                   class="hidden md:inline-flex items-center justify-center gap-2 bg-[#023047] hover:bg-[#0f766e] text-white px-4 py-2 rounded-full shadow-sm border border-[#ccfbf1] transition-all group shrink-0"
-                   aria-label="My Profile" title="My Profile">
-                    <i class="fa-solid fa-circle-user text-base text-[#2dd4bf] group-hover:text-white transition"></i>
-                    <span class="text-xs font-extrabold tracking-wide uppercase">My Profile</span>
-                </a>
 
                 <!-- Mobile Hamburger Button -->
                 <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle Menu" aria-expanded="false">
@@ -93,9 +93,12 @@
             <a href="shop.html" class="mobile-nav-link">Shop</a>
             <a href="about.html" class="mobile-nav-link active">About Us</a>
             <a href="contact.html" class="mobile-nav-link">Contact</a>
-            <a href="profile.html" class="mobile-nav-link">
-                <i class="fa-solid fa-circle-user mr-1.5 text-[#0f766e]"></i> My Profile
-            </a>
+            <!-- Mobile Auth Area -->
+            <div id="mobileAuthArea" class="pt-2 border-t border-slate-100">
+                <a href="login.html" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i> Login / Sign Up
+                </a>
+            </div>
             <a href="booking.html" class="btn-primary mobile-cta">Book Now</a>
         </nav>
     </header>
@@ -251,6 +254,7 @@
     </footer>
 
     <!-- External JavaScript -->
+    <script src="auth.js"></script>
     <script src="about.js"></script>
 </body>
 </html>

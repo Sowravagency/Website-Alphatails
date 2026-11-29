@@ -6,63 +6,104 @@
     <title>Login / Sign Up | AlphaTails</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-   <!-- Supabase JS SDK -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         const supabaseUrl = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
         const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
-        const supabaseClient = supabase.createClient("https://hknuzqtfqpfulsgaqnhh.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ");
+        const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
     </script>
+    <script src="auth.js"></script>
 </head>
-<body class="bg-[#E0F7FA]/60 min-h-screen flex items-center justify-center p-4 text-[#023047] w-full overflow-x-hidden">
+<body class="bg-[#E0F7FA]/60 min-h-screen flex items-center justify-center p-4 text-[#023047] w-full overflow-x-hidden font-['Inter',sans-serif]">
 
-    <div class="bg-white w-full max-w-md rounded-3xl shadow-xl border border-[#ccfbf1] p-8">
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-[#ccfbf1] p-8 sm:p-10 relative">
         <!-- Logo -->
         <div class="text-center mb-6">
             <a href="index.html" class="inline-flex items-center gap-2">
                 <span class="w-10 h-10 rounded-xl bg-[#0f766e] text-white flex items-center justify-center font-bold text-lg">🐾</span>
                 <span class="text-2xl font-extrabold tracking-tight text-[#023047]">ALPHATAILS</span>
             </a>
-            <p class="text-xs text-slate-500 mt-2">Sign in to book appointments or order pet essentials</p>
+            <p id="authSubtitle" class="text-xs text-slate-500 mt-2">Sign in to book appointments, order essentials, or access portal</p>
+        </div>
+
+        <!-- Admin Notice Banner (Shows when accessing Admin Portal) -->
+        <div id="adminNoticeBanner" class="hidden mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-start gap-3">
+            <i class="fa-solid fa-shield-halved text-amber-600 text-base mt-0.5 shrink-0"></i>
+            <div>
+                <span class="font-extrabold block text-sm text-amber-950 mb-0.5">Admin Portal Access</span>
+                Please sign in with your designated Administrator email and password. Unauthorized accounts cannot access this area.
+            </div>
+        </div>
+
+        <!-- Customer Notice Banner (If redirected from booking/shop) -->
+        <div id="customerNoticeBanner" class="hidden mb-6 p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold flex items-center gap-2">
+            <i class="fa-solid fa-circle-info text-teal-600"></i>
+            <span>Please login or sign up to finalize your booking or order.</span>
         </div>
 
         <!-- Tabs -->
-        <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl mb-6">
-            <button type="button" id="tabLogin" onclick="switchTab('login')" class="py-2 text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition">Login</button>
-            <button type="button" id="tabSignup" onclick="switchTab('signup')" class="py-2 text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition">Sign Up</button>
+        <div id="authTabsContainer" class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl mb-6">
+            <button type="button" id="tabLogin" onclick="switchTab('login')" class="py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition">Login</button>
+            <button type="button" id="tabSignup" onclick="switchTab('signup')" class="py-2.5 text-xs sm:text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition">Create Account</button>
         </div>
 
         <!-- Auth Form -->
         <form id="authForm" onsubmit="handleAuth(event)" class="space-y-4">
             <div id="nameField" class="hidden">
                 <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Full Name</label>
-                <input type="text" id="authName" placeholder="e.g. Karthik Reddy" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm">
+                <input type="text" id="authName" placeholder="e.g. Karthik Reddy" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition">
             </div>
 
             <div>
                 <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Email Address</label>
-                <input type="email" id="authEmail" required placeholder="you@example.com" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm">
+                <input type="email" id="authEmail" required placeholder="you@example.com" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition">
             </div>
 
             <div>
                 <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Password</label>
-                <input type="password" id="authPassword" required minlength="6" placeholder="Minimum 6 characters" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm">
+                <input type="password" id="authPassword" required minlength="6" placeholder="Minimum 6 characters" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-[#0f766e] focus:outline-none text-sm transition">
             </div>
 
-            <button type="submit" id="authSubmitBtn" class="w-full py-3.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-sm shadow-md transition">
-                Login to AlphaTails
+            <button type="submit" id="authSubmitBtn" class="w-full py-3.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-bold text-sm shadow-md transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+                <span>Login to AlphaTails</span>
             </button>
 
-            <p id="authMessage" class="text-xs text-center font-semibold mt-2"></p>
+            <div id="authMessage" class="text-xs text-center font-semibold mt-2 min-h-[20px]"></div>
         </form>
 
-        <div class="text-center mt-6">
-            <a href="index.html" class="text-xs font-semibold text-slate-500 hover:text-[#0f766e]">← Back to Home</a>
+        <!-- Admin / Staff Quick Link -->
+        <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <a href="index.html" class="font-semibold hover:text-[#0f766e] flex items-center gap-1">
+                <i class="fa-solid fa-arrow-left"></i> Home
+            </a>
+            <a id="adminToggleLink" href="login.html?redirect=admin.html" class="font-bold text-slate-500 hover:text-[#0f766e] flex items-center gap-1">
+                <i class="fa-solid fa-shield-halved"></i> Admin Portal
+            </a>
         </div>
     </div>
 
     <script>
         let mode = 'login';
+        const urlParams = new URLSearchParams(window.location.search);
+        const redirectTarget = urlParams.get('redirect') || '';
+        const isAdminRequested = redirectTarget === 'admin.html' || urlParams.get('notice') === 'admin_required';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (isAdminRequested) {
+                // Configure UI specifically for Administrator Login
+                document.getElementById('adminNoticeBanner').classList.remove('hidden');
+                document.getElementById('authSubtitle').textContent = 'Administrator Security Verification';
+                document.getElementById('authSubmitBtn').innerHTML = `<i class="fa-solid fa-shield-halved mr-1.5"></i> Authenticate as Admin`;
+                // Disable signup tab for admin portal (admins must be provisioned in database)
+                document.getElementById('authTabsContainer').classList.add('hidden');
+                document.getElementById('adminToggleLink').href = 'login.html';
+                document.getElementById('adminToggleLink').innerHTML = `<i class="fa-solid fa-user"></i> Customer Login`;
+            } else if (redirectTarget) {
+                document.getElementById('customerNoticeBanner').classList.remove('hidden');
+            }
+        });
 
         function switchTab(selectedMode) {
             mode = selectedMode;
@@ -76,14 +117,14 @@
                 nameField.classList.remove('hidden');
                 document.getElementById('authName').required = true;
                 submitBtn.textContent = 'Create Account';
-                tabSignup.className = "py-2 text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
-                tabLogin.className = "py-2 text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
+                tabSignup.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
+                tabLogin.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
             } else {
                 nameField.classList.add('hidden');
                 document.getElementById('authName').required = false;
                 submitBtn.textContent = 'Login to AlphaTails';
-                tabLogin.className = "py-2 text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
-                tabSignup.className = "py-2 text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
+                tabLogin.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-white text-[#0f766e] shadow-sm transition";
+                tabSignup.className = "py-2.5 text-xs sm:text-sm font-bold rounded-lg text-slate-500 hover:text-[#023047] transition";
             }
         }
 
@@ -96,7 +137,7 @@
             const btn = document.getElementById('authSubmitBtn');
 
             btn.disabled = true;
-            btn.textContent = 'Please wait...';
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying credentials...`;
             msgEl.textContent = '';
 
             try {
@@ -105,7 +146,7 @@
                     result = await supabaseClient.auth.signUp({
                         email,
                         password,
-                        options: { data: { full_name: fullName } }
+                        options: { data: { full_name: fullName, role: 'customer' } }
                     });
                 } else {
                     result = await supabaseClient.auth.signInWithPassword({ email, password });
@@ -113,19 +154,48 @@
 
                 if (result.error) throw result.error;
 
-                msgEl.className = "text-xs text-center font-semibold text-teal-700 mt-2";
-                msgEl.textContent = mode === 'signup' ? 'Account created! Redirecting...' : 'Login successful! Redirecting...';
+                const user = result.data.user;
+                // Verify admin status
+                const isAdmin = await isUserAdmin(user, supabaseClient);
 
-                // Send user back to the page they came from (e.g., booking.html or shop.html)
-                const params = new URLSearchParams(window.location.search);
-                const redirectUrl = params.get('redirect') || 'index.html';
-                setTimeout(() => { window.location.href = redirectUrl; }, 800);
+                // 1. If user is trying to access the Admin Portal
+                if (isAdminRequested) {
+                    if (isAdmin) {
+                        msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
+                        msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Admin authenticated! Redirecting to Portal...`;
+                        setTimeout(() => { window.location.href = 'admin.html'; }, 800);
+                        return;
+                    } else {
+                        // User successfully signed in, BUT does not have admin permissions
+                        await supabaseClient.auth.signOut();
+                        throw new Error('Access Denied: This account is not authorized as an Administrator.');
+                    }
+                }
+
+                // 2. Regular Login (Customer or Admin)
+                if (isAdmin) {
+                    // An admin logging in from the regular login page
+                    msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
+                    msgEl.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i> Welcome Admin! Redirecting to Admin Portal...`;
+                    setTimeout(() => { window.location.href = 'admin.html'; }, 800);
+                } else {
+                    // Customer login / signup
+                    msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
+                    msgEl.textContent = mode === 'signup' 
+                        ? 'Account created! Redirecting...' 
+                        : 'Login successful! Redirecting...';
+
+                    const target = redirectTarget && redirectTarget !== 'login.html' ? redirectTarget : 'profile.html';
+                    setTimeout(() => { window.location.href = target; }, 800);
+                }
 
             } catch (err) {
-                msgEl.className = "text-xs text-center font-semibold text-red-600 mt-2";
-                msgEl.textContent = err.message || 'Authentication failed. Please try again.';
+                msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
+                msgEl.textContent = err.message || 'Authentication failed. Please verify credentials.';
                 btn.disabled = false;
-                btn.textContent = mode === 'signup' ? 'Create Account' : 'Login to AlphaTails';
+                btn.innerHTML = isAdminRequested 
+                    ? `<i class="fa-solid fa-shield-halved mr-1.5"></i> Authenticate as Admin` 
+                    : (mode === 'signup' ? 'Create Account' : 'Login to AlphaTails');
             }
         }
     </script>

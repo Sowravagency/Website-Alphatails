@@ -410,6 +410,52 @@ body {
   }
 }
 
+/* Header Auth Buttons */
+.btn-header-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background-color: #ffffff;
+  color: #023047;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.btn-header-login:hover {
+  border-color: #0f766e;
+  color: #0f766e;
+  background-color: #f0fdfa;
+  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.08);
+}
+
+.btn-header-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background-color: #042f2e;
+  color: #ccfbf1;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 1px solid #14b8a6;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(20, 184, 166, 0.2);
+}
+
+.btn-header-admin:hover {
+  background-color: #115e59;
+  color: #ffffff;
+}
+
 @media (max-width: 640px) {
   .container,
   .layout-container {

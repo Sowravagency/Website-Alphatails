@@ -64,6 +64,14 @@
                     <span id="cartCount" class="cart-badge">0</span>
                 </button>
 
+                <!-- Dynamic Header Auth Area -->
+                <div id="headerAuthArea">
+                    <a href="login.html" class="btn-header-login">
+                        <i class="fa-solid fa-arrow-right-to-bracket text-[#0f766e]"></i>
+                        <span>Login</span>
+                    </a>
+                </div>
+
                 <!-- Book Now Button (Desktop) -->
                 <a href="booking.html" class="btn-primary header-cta">Book Now</a>
 
@@ -87,6 +95,12 @@
             <a href="shop.html" class="mobile-nav-link">Shop</a>
             <a href="about.html" class="mobile-nav-link">About Us</a>
             <a href="contact.html" class="mobile-nav-link">Contact</a>
+            <!-- Mobile Auth Area -->
+            <div id="mobileAuthArea" class="pt-2 border-t border-slate-100">
+                <a href="login.html" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i> Login / Sign Up
+                </a>
+            </div>
             <a href="booking.html" class="btn-primary mobile-cta">Book Now</a>
         </nav>
     </header>
@@ -388,6 +402,7 @@
     </div>
 
     <!-- External JavaScript -->
+    <script src="auth.js"></script>
     <script src="consultation.js"></script>
 </body>
 </html>

@@ -16,6 +16,20 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function initAdminPortal() {
+    // 0. STRICT ADMIN AUTH GUARD
+    const adminUser = await requireAdminLogin();
+    if (!adminUser) return; // Completely halts execution if not authorized admin
+
+    // Populate Top Header with Admin Info
+    const emailEl = document.getElementById('admin-user-email');
+    if (emailEl) emailEl.textContent = adminUser.email;
+
+    // Reveal protected Admin interface
+    const guardEl = document.getElementById('admin-auth-guard');
+    const appEl = document.getElementById('admin-app');
+    if (guardEl) guardEl.style.display = 'none';
+    if (appEl) appEl.style.display = 'flex';
+
     await Promise.all([
         loadDashboardStats(),
         loadAppointments(),

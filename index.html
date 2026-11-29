@@ -13,6 +13,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
     <!-- Custom External CSS -->
     <link rel="stylesheet" href="style.css">
 
@@ -78,6 +81,14 @@
                     <span id="cartCount" class="cart-badge">0</span>
                 </button>
 
+                <!-- Login / Account / Admin Button Area -->
+                <div id="headerAuthArea">
+                    <a href="login.html" class="btn-header-login">
+                        <i class="fa-solid fa-arrow-right-to-bracket text-[#0f766e]"></i>
+                        <span>Login</span>
+                    </a>
+                </div>
+
                 <!-- Book Now Button -->
                 <a href="booking.html" class="btn-primary header-cta">Book Now</a>
 
@@ -101,6 +112,12 @@
             <a href="shop.html" class="mobile-nav-link">Shop</a>
             <a href="about.html" class="mobile-nav-link">About Us</a>
             <a href="contact.html" class="mobile-nav-link">Contact</a>
+            <!-- Mobile Auth Area -->
+            <div id="mobileAuthArea" class="pt-2 border-t border-slate-100">
+                <a href="login.html" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i> Login / Sign Up
+                </a>
+            </div>
             <a href="booking.html" class="btn-primary mobile-cta">Book Now</a>
         </nav>
     </header>
@@ -639,6 +656,7 @@
     </div>
 
     <!-- External JavaScript -->
+    <script src="auth.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
