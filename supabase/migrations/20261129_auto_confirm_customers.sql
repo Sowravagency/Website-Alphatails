@@ -2,7 +2,9 @@
 -- Migration: Auto-Confirm Customer Signups & Link Profiles
 -- Description: 
 --   1. Installs a BEFORE INSERT trigger on auth.users to automatically set
---      email_confirmed_at = now() and confirmed_at = now().
+--      email_confirmed_at = now().
+--      Note: In Supabase Postgres, "confirmed_at" is a generated column that
+--      automatically derives from email_confirmed_at.
 --      This guarantees newly registered customers immediately receive an active
 --      JWT session without getting blocked by "email not confirmed" errors.
 --   2. Retroactively confirms any existing users who were stuck in unconfirmed state.
@@ -14,7 +16,6 @@ CREATE OR REPLACE FUNCTION public.auto_confirm_new_users()
 RETURNS TRIGGER AS $$
 BEGIN
     NEW.email_confirmed_at := COALESCE(NEW.email_confirmed_at, now());
-    NEW.confirmed_at := COALESCE(NEW.confirmed_at, now());
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = 'public';
@@ -28,8 +29,7 @@ CREATE TRIGGER trigger_auto_confirm_new_users
 
 -- 3. Retroactively confirm all existing users in auth.users
 UPDATE auth.users
-SET email_confirmed_at = COALESCE(email_confirmed_at, now()),
-    confirmed_at = COALESCE(confirmed_at, now())
+SET email_confirmed_at = COALESCE(email_confirmed_at, now())
 WHERE email_confirmed_at IS NULL;
 
 -- 4. Ensure customer_profiles exists for every auth.users account
