@@ -30,6 +30,9 @@ async function initAdminPortal() {
     if (guardEl) guardEl.style.display = 'none';
     if (appEl) appEl.style.display = 'flex';
 
+    // Setup drag-and-drop for product image uploads
+    setupImageDragAndDrop();
+
     await Promise.all([
         loadDashboardStats(),
         loadAppointments(),
@@ -332,6 +335,237 @@ function renderInventoryTable() {
     });
 }
 
+// State for product image handling
+let selectedProductImageFile = null;
+let selectedProductImageDataUrl = null;
+let currentImageSource = 'upload'; // 'upload' or 'url'
+
+// Switch between Device Upload and Image URL
+function switchImageSource(source) {
+    currentImageSource = source;
+    const tabUpload = document.getElementById('img-tab-upload');
+    const tabUrl = document.getElementById('img-tab-url');
+    const panelUpload = document.getElementById('image-upload-panel');
+    const panelUrl = document.getElementById('image-url-panel');
+
+    if (source === 'upload') {
+        if (tabUpload) {
+            tabUpload.style.border = '1.5px solid var(--primary)';
+            tabUpload.style.background = '#e6f7f5';
+            tabUpload.style.color = 'var(--primary-dark)';
+            tabUpload.style.fontWeight = '700';
+        }
+        if (tabUrl) {
+            tabUrl.style.border = '1.5px solid var(--border)';
+            tabUrl.style.background = '#ffffff';
+            tabUrl.style.color = 'var(--text-muted)';
+            tabUrl.style.fontWeight = '600';
+        }
+        if (panelUpload) panelUpload.style.display = 'block';
+        if (panelUrl) panelUrl.style.display = 'none';
+    } else {
+        if (tabUrl) {
+            tabUrl.style.border = '1.5px solid var(--primary)';
+            tabUrl.style.background = '#e6f7f5';
+            tabUrl.style.color = 'var(--primary-dark)';
+            tabUrl.style.fontWeight = '700';
+        }
+        if (tabUpload) {
+            tabUpload.style.border = '1.5px solid var(--border)';
+            tabUpload.style.background = '#ffffff';
+            tabUpload.style.color = 'var(--text-muted)';
+            tabUpload.style.fontWeight = '600';
+        }
+        if (panelUpload) panelUpload.style.display = 'none';
+        if (panelUrl) panelUrl.style.display = 'block';
+    }
+}
+
+// Client-side image processor: resizes & compresses image
+function processImageFile(file, maxWidth = 800, maxHeight = 800, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+        if (!file.type || !file.type.startsWith('image/')) {
+            return reject(new Error('Please select a valid image file (JPG, PNG, WEBP, etc.)'));
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.onload = (e) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Failed to load image format'));
+            img.onload = () => {
+                let { width, height } = img;
+                if (width > maxWidth || height > maxHeight) {
+                    if (width > height) {
+                        height = Math.round((height * maxWidth) / width);
+                        width = maxWidth;
+                    } else {
+                        width = Math.round((width * maxHeight) / height);
+                        height = maxHeight;
+                    }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+
+                const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+                const dataUrl = canvas.toDataURL(mime, quality);
+                resolve({
+                    dataUrl,
+                    width,
+                    height,
+                    originalName: file.name,
+                    sizeKb: Math.round(dataUrl.length * 0.75 / 1024)
+                });
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+// Handle device file select in Add Product form
+async function handleProductFileSelect(event) {
+    const file = event.target.files && event.target.files[0];
+    if (file) {
+        await handleProductFile(file);
+    }
+}
+
+async function handleProductFile(file) {
+    try {
+        const processed = await processImageFile(file);
+        selectedProductImageFile = file;
+        selectedProductImageDataUrl = processed.dataUrl;
+
+        // Show preview
+        const previewContainer = document.getElementById('prod-image-preview-container');
+        const previewImg = document.getElementById('prod-image-preview');
+        const filenameEl = document.getElementById('prod-image-filename');
+        const metaEl = document.getElementById('prod-image-meta');
+
+        if (previewImg) previewImg.src = processed.dataUrl;
+        if (filenameEl) filenameEl.textContent = file.name;
+        if (metaEl) metaEl.textContent = `Optimized (${processed.width}x${processed.height}px, ~${processed.sizeKb} KB) • Ready to publish`;
+        if (previewContainer) previewContainer.style.display = 'flex';
+
+        // Clear URL input
+        const urlInput = document.getElementById('prod-image');
+        if (urlInput) urlInput.value = '';
+    } catch (err) {
+        alert('Image error: ' + err.message);
+    }
+}
+
+// Handle live URL preview
+function handleUrlImagePreview(url) {
+    const cleanUrl = url.trim();
+    const previewContainer = document.getElementById('prod-image-preview-container');
+    const previewImg = document.getElementById('prod-image-preview');
+    const filenameEl = document.getElementById('prod-image-filename');
+    const metaEl = document.getElementById('prod-image-meta');
+
+    if (!cleanUrl) {
+        if (previewContainer) previewContainer.style.display = 'none';
+        return;
+    }
+
+    selectedProductImageFile = null;
+    selectedProductImageDataUrl = cleanUrl;
+    if (previewImg) previewImg.src = cleanUrl;
+    if (filenameEl) filenameEl.textContent = cleanUrl.substring(cleanUrl.lastIndexOf('/') + 1) || 'External Web Image';
+    if (metaEl) metaEl.textContent = 'Web URL Source • Ready to publish';
+    if (previewContainer) previewContainer.style.display = 'flex';
+}
+
+function clearSelectedImage() {
+    selectedProductImageFile = null;
+    selectedProductImageDataUrl = null;
+    const fileInput = document.getElementById('prod-image-file');
+    if (fileInput) fileInput.value = '';
+    const urlInput = document.getElementById('prod-image');
+    if (urlInput) urlInput.value = '';
+    const previewContainer = document.getElementById('prod-image-preview-container');
+    if (previewContainer) previewContainer.style.display = 'none';
+}
+
+// Upload file to Supabase storage with automatic fallback to data URL
+async function resolveProductImageUrl(file, fallbackDataUrl) {
+    if (file && typeof supabaseClient !== 'undefined' && supabaseClient.storage) {
+        try {
+            const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+            const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+            const path = `prod_${Date.now()}_${cleanName}`;
+
+            const { data, error } = await supabaseClient.storage
+                .from('product-images')
+                .upload(path, file, { cacheControl: '3600', upsert: true });
+
+            if (!error && data?.path) {
+                const { data: pubData } = supabaseClient.storage
+                    .from('product-images')
+                    .getPublicUrl(data.path);
+                if (pubData?.publicUrl) {
+                    return pubData.publicUrl;
+                }
+            }
+        } catch (e) {
+            console.warn('Supabase storage bucket fallback:', e);
+        }
+    }
+    return fallbackDataUrl;
+}
+
+// Handle image upload in Edit Product modal
+async function handleEditFileSelect(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    try {
+        const processed = await processImageFile(file);
+        const thumb = document.getElementById('edit-prod-thumb');
+        if (thumb) thumb.src = processed.dataUrl;
+
+        // Try storage upload or use processed data URL
+        const finalUrl = await resolveProductImageUrl(file, processed.dataUrl);
+        const editImgInput = document.getElementById('edit-prod-image');
+        if (editImgInput) editImgInput.value = finalUrl;
+    } catch (err) {
+        alert('Could not process image: ' + err.message);
+    }
+}
+
+// Setup Drag and Drop on product upload box
+function setupImageDragAndDrop() {
+    const dropZone = document.getElementById('image-upload-panel');
+    if (!dropZone) return;
+
+    ['dragenter', 'dragover'].forEach(name => {
+        dropZone.addEventListener(name, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.style.borderColor = '#0f766e';
+            dropZone.style.background = '#e6f7f5';
+        });
+    });
+
+    ['dragleave', 'drop'].forEach(name => {
+        dropZone.addEventListener(name, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.style.borderColor = '#0d9488';
+            dropZone.style.background = '#f8fbfb';
+        });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+            handleProductFile(e.dataTransfer.files[0]);
+        }
+    });
+}
+
 // Open Edit Product Modal
 function openEditProductModal(id) {
     const product = liveProducts.find(p => p.id === id);
@@ -343,6 +577,13 @@ function openEditProductModal(id) {
     document.getElementById('edit-prod-mrp').value = Number(product.mrp || product.price);
     document.getElementById('edit-prod-stock').value = product.stock !== undefined ? product.stock : (product.stock_quantity || 0);
     document.getElementById('edit-prod-badge').value = product.badge || '';
+
+    // Set current product image
+    const currentImg = product.image_url || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80';
+    const editImgInput = document.getElementById('edit-prod-image');
+    const editThumb = document.getElementById('edit-prod-thumb');
+    if (editImgInput) editImgInput.value = product.image_url || '';
+    if (editThumb) editThumb.src = currentImg;
 
     document.getElementById('edit-product-modal').classList.add('show');
 }
@@ -358,23 +599,30 @@ async function saveProductPriceChanges() {
     const newMrp = parseFloat(document.getElementById('edit-prod-mrp').value);
     const newStock = parseInt(document.getElementById('edit-prod-stock').value) || 0;
     const newBadge = document.getElementById('edit-prod-badge').value.trim() || 'Popular';
+    const editImgInput = document.getElementById('edit-prod-image');
+    const newImage = editImgInput ? editImgInput.value.trim() : '';
 
     if (isNaN(newPrice) || newPrice < 0) {
         alert('Please enter a valid price.');
         return;
     }
 
+    const updatePayload = {
+        price: newPrice,
+        mrp: isNaN(newMrp) ? newPrice : newMrp,
+        stock: newStock,
+        stock_quantity: newStock,
+        badge: newBadge,
+        updated_at: new Date().toISOString()
+    };
+    if (newImage) {
+        updatePayload.image_url = newImage;
+    }
+
     try {
         const { error } = await supabaseClient
             .from('products')
-            .update({
-                price: newPrice,
-                mrp: isNaN(newMrp) ? newPrice : newMrp,
-                stock: newStock,
-                stock_quantity: newStock,
-                badge: newBadge,
-                updated_at: new Date().toISOString()
-            })
+            .update(updatePayload)
             .eq('id', id);
 
         if (error) throw error;
@@ -387,12 +635,13 @@ async function saveProductPriceChanges() {
             p.stock = newStock;
             p.stock_quantity = newStock;
             p.badge = newBadge;
+            if (newImage) p.image_url = newImage;
         }
 
         closeEditProductModal();
         renderInventoryTable();
         renderLiveShop('all');
-        alert('✅ Product price and inventory updated! Customers will immediately see this new price.');
+        alert('✅ Product price, inventory, and image updated! Customers will immediately see this new price.');
     } catch (err) {
         alert('Could not update product: ' + err.message);
     }
@@ -411,8 +660,17 @@ async function handleInventorySubmit(event) {
     const stock = parseInt(document.getElementById('prod-qty').value) || 0;
     const badge = document.getElementById('prod-badge').value.trim() || 'New';
     const brand = document.getElementById('prod-brand').value.trim() || 'AlphaTails';
-    const imageUrl = document.getElementById('prod-image').value.trim();
+    const urlInput = document.getElementById('prod-image');
+    const inputUrl = urlInput ? urlInput.value.trim() : '';
     const description = document.getElementById('prod-desc').value.trim();
+
+    // Determine final image URL
+    let finalImageUrl = 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80';
+    if (selectedProductImageDataUrl) {
+        finalImageUrl = await resolveProductImageUrl(selectedProductImageFile, selectedProductImageDataUrl);
+    } else if (inputUrl) {
+        finalImageUrl = inputUrl;
+    }
 
     // Auto-generate clean slug
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Date.now().toString().slice(-4);
@@ -430,7 +688,7 @@ async function handleInventorySubmit(event) {
         stock_quantity: stock,
         badge,
         brand,
-        image_url: imageUrl || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
+        image_url: finalImageUrl,
         description,
         is_active: true
     };
@@ -444,6 +702,7 @@ async function handleInventorySubmit(event) {
         if (error) throw error;
 
         document.getElementById('inventory-form').reset();
+        clearSelectedImage();
         await loadProducts();
         alert('✅ Product successfully added and published to the live customer shop!');
     } catch (err) {

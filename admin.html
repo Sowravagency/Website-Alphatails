@@ -199,9 +199,50 @@
                             <input type="text" id="prod-brand" placeholder="e.g., Royal Canin or AlphaTails">
                         </div>
                     </div>
-                    <div class="form-group full-width" style="margin-top: 10px;">
-                        <label>Product Image URL</label>
-                        <input type="url" id="prod-image" placeholder="https://images.unsplash.com/photo-..." required>
+                    <div class="form-group full-width" style="margin-top: 14px;">
+                        <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                            <span style="font-weight: 700;">Product Image</span>
+                            <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">Supported: JPG, PNG, WEBP, GIF</span>
+                        </label>
+                        
+                        <!-- Toggle Tabs: Upload vs URL -->
+                        <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+                            <button type="button" id="img-tab-upload" onclick="switchImageSource('upload')" style="flex: 1; padding: 8px 14px; font-size: 0.82rem; font-weight: 700; border-radius: 8px; border: 1.5px solid var(--primary); background: #e6f7f5; color: var(--primary-dark); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload from Device
+                            </button>
+                            <button type="button" id="img-tab-url" onclick="switchImageSource('url')" style="flex: 1; padding: 8px 14px; font-size: 0.82rem; font-weight: 600; border-radius: 8px; border: 1.5px solid var(--border); background: #ffffff; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
+                                <i class="fa-solid fa-link"></i> Or Enter Image URL
+                            </button>
+                        </div>
+
+                        <!-- 1. Device Upload Drop Area -->
+                        <div id="image-upload-panel" style="border: 2px dashed #0d9488; background: #f8fbfb; border-radius: 12px; padding: 22px 16px; text-align: center; cursor: pointer; transition: all 0.2s;" onclick="document.getElementById('prod-image-file').click()">
+                            <input type="file" id="prod-image-file" accept="image/*" style="display: none;" onchange="handleProductFileSelect(event)">
+                            <div id="upload-placeholder-content">
+                                <div style="width: 48px; height: 48px; margin: 0 auto 10px; border-radius: 50%; background: #e6f7f5; color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 20px;">
+                                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                                </div>
+                                <p style="font-size: 0.9rem; font-weight: 700; color: var(--text-dark); margin-bottom: 4px;">Click to upload image from your device</p>
+                                <p style="font-size: 0.78rem; color: var(--text-muted);">or drag and drop here (auto-optimized for instant customer load)</p>
+                            </div>
+                        </div>
+
+                        <!-- 2. Web URL Input Area -->
+                        <div id="image-url-panel" style="display: none;">
+                            <input type="url" id="prod-image" placeholder="https://images.unsplash.com/photo-..." class="modal-input" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;" oninput="handleUrlImagePreview(this.value)">
+                        </div>
+
+                        <!-- 3. Unified Live Preview Box -->
+                        <div id="prod-image-preview-container" style="display: none; margin-top: 12px; align-items: center; gap: 14px; background: #ffffff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
+                            <img id="prod-image-preview" src="" alt="Product Preview" style="width: 60px; height: 60px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; background: #f8fafc;">
+                            <div style="flex: 1; min-width: 0;">
+                                <div id="prod-image-filename" style="font-size: 0.85rem; font-weight: 700; color: var(--text-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Selected Image</div>
+                                <div id="prod-image-meta" style="font-size: 0.75rem; color: #0f766e; font-weight: 600; margin-top: 2px;">Ready to publish</div>
+                            </div>
+                            <button type="button" onclick="clearSelectedImage()" style="background: #fee2e2; color: #dc2626; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                                <i class="fa-solid fa-trash-can"></i> Remove
+                            </button>
+                        </div>
                     </div>
                     <div class="form-group full-width" style="margin-top: 10px;">
                         <label>Description</label>
@@ -350,6 +391,19 @@
                 <div>
                     <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Offer Badge / Tag</label>
                     <input type="text" id="edit-prod-badge" class="modal-input" placeholder="e.g., 15% OFF or Bestseller">
+                </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark); display: flex; justify-content: space-between; align-items: center;">
+                        <span>Product Image</span>
+                        <button type="button" onclick="document.getElementById('edit-prod-file-input').click()" style="background: #e6f7f5; color: var(--primary-dark); border: 1px solid var(--primary); padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload from Device
+                        </button>
+                    </label>
+                    <div style="display: flex; gap: 10px; align-items: center; margin-top: 6px;">
+                        <img id="edit-prod-thumb" src="" alt="Thumbnail" style="width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; background: #f8fafc; flex-shrink: 0;">
+                        <input type="text" id="edit-prod-image" class="modal-input" placeholder="Image URL or upload from device" style="flex: 1; font-size: 0.82rem;" oninput="document.getElementById('edit-prod-thumb').src = this.value">
+                    </div>
+                    <input type="file" id="edit-prod-file-input" accept="image/*" style="display: none;" onchange="handleEditFileSelect(event)">
                 </div>
             </div>
 
