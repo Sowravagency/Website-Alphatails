@@ -35,6 +35,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cartCountBadge && savedCartCount !== null) {
         cartCountBadge.textContent = savedCartCount;
     }
+
+    // 3. Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
+    syncServicePricesFromSupabase();
 });
 
 // Package Database
@@ -141,6 +144,126 @@ const packageData = {
         { name: 'Anal Gland Expression (Standard)', price: 300 }
     ]
 };
+
+// Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
+async function syncServicePricesFromSupabase() {
+    if (typeof supabaseClient === 'undefined') return;
+    try {
+        const { data, error } = await supabaseClient
+            .from('services')
+            .select('*')
+            .eq('is_active', true);
+
+        if (error || !data || data.length === 0) return;
+
+        data.forEach(srv => {
+            const srvName = (srv.name || '').toLowerCase();
+            const srvCat = (srv.category || '').toLowerCase();
+            const price = Number(srv.price || srv.base_price);
+            if (!price || isNaN(price)) return;
+
+            // 1. Deworming
+            if (srvCat === 'deworming' && packageData['Deworming']) {
+                if (srvName.includes('puppy') || srvName.includes('kitten')) {
+                    packageData['Deworming'].subCategories['Dog Deworming']?.forEach(p => { if (p.name.includes('Puppy')) p.price = price; });
+                    packageData['Deworming'].subCategories['Cat Deworming']?.forEach(p => { if (p.name.includes('Kitten')) p.price = price; });
+                }
+                if (srvName.includes('adult') || srvName.includes('broad')) {
+                    packageData['Deworming'].subCategories['Dog Deworming']?.forEach(p => { if (p.name.includes('Adult')) p.price = price; });
+                    packageData['Deworming'].subCategories['Cat Deworming']?.forEach(p => { if (p.name.includes('Adult')) p.price = price; });
+                }
+            }
+
+            // 2. Tick Treatment
+            if (srvCat === 'tick treatment' && packageData['Tick Treatment']) {
+                if (srvName.includes('bath') || srvName.includes('spray') || srvName.includes('spot-on')) {
+                    packageData['Tick Treatment'].subCategories['Dog Tick Treatment']?.forEach(p => {
+                        if (p.name.includes('Small/Medium')) p.price = price;
+                    });
+                    packageData['Tick Treatment'].subCategories['Cat Tick Treatment']?.forEach(p => {
+                        p.price = price;
+                    });
+                }
+                if (srvName.includes('full body') || srvName.includes('dip')) {
+                    packageData['Tick Treatment'].subCategories['Dog Tick Treatment']?.forEach(p => {
+                        if (p.name.includes('Large')) p.price = price;
+                    });
+                }
+            }
+
+            // 3. Vaccination
+            if (srvCat === 'vaccination' && packageData['Vaccination']) {
+                if (srvName.includes('rabies')) {
+                    packageData['Vaccination'].subCategories['Dog Vaccination']?.forEach(p => { if (p.name.includes('Anti-Rabies')) p.price = price; });
+                    packageData['Vaccination'].subCategories['Cat Vaccination']?.forEach(p => { if (p.name.includes('Anti-Rabies')) p.price = price; });
+                }
+                if (srvName.includes('7-in-1') || srvName.includes('9-in-1') || srvName.includes('booster')) {
+                    packageData['Vaccination'].subCategories['Dog Vaccination']?.forEach(p => { if (p.name.includes('7-in-1')) p.price = price; });
+                }
+            }
+
+            // 4. Grooming
+            if (srvCat === 'grooming' && packageData['Grooming']) {
+                if (srvName.includes('haircut') || srvName.includes('styling')) {
+                    Object.values(packageData['Grooming'].sizes).forEach(sizeList => {
+                        sizeList.forEach(p => {
+                            if (p.name === 'Only haircut') p.price = price;
+                        });
+                    });
+                }
+                if (srvName.includes('restore') || srvName.includes('premium')) {
+                    Object.values(packageData['Grooming'].sizes).forEach(sizeList => {
+                        sizeList.forEach(p => {
+                            if (p.name.includes('Premium')) p.price = price;
+                        });
+                    });
+                }
+                if (srvName.includes('full pet grooming') || srvName.includes('zero cut')) {
+                    Object.values(packageData['Grooming'].sizes).forEach(sizeList => {
+                        sizeList.forEach(p => {
+                            if (p.name === 'Zero cut + bathing') p.price = price;
+                        });
+                    });
+                }
+            }
+
+            // 5. Bathing & Drying
+            if (srvCat === 'bathing & drying' && Array.isArray(packageData['Bathing & Drying'])) {
+                if (srvName.includes('fresh') || srvName.includes('blowdry')) {
+                    packageData['Bathing & Drying'].forEach(p => {
+                        if (p.name.includes('Small')) p.price = price;
+                    });
+                }
+            }
+
+            // 6. Premium & Medicated Bathing
+            if (srvCat === 'premium & medicated bathing' && packageData['Premium & Medicated Bathing']) {
+                if (srvName.includes('fungal') || srvName.includes('medicated')) {
+                    packageData['Premium & Medicated Bathing'].subCategories['Medicated Bathing']?.forEach(p => {
+                        if (p.name === 'Small') p.price = price;
+                    });
+                }
+            }
+
+            // 7. Spa
+            if (srvCat === 'spa' && Array.isArray(packageData['Spa'])) {
+                packageData['Spa'].forEach(p => {
+                    if (srvName.includes(p.name.toLowerCase())) p.price = price;
+                });
+            }
+
+            // 8. Hygiene
+            if (srvCat === 'hygiene' && Array.isArray(packageData['Hygiene'])) {
+                if (srvName.includes('anal gland')) {
+                    packageData['Hygiene'][0].price = price;
+                }
+            }
+        });
+        console.log('✅ Synchronized service package pricing from Supabase live database.');
+    } catch (err) {
+        console.warn('Notice: Using default package prices. Supabase sync notice:', err);
+    }
+}
 
 function selectCategory(category) {
     const container = document.getElementById('packageContainer');

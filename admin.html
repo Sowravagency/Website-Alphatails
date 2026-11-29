@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Alpha Tails - Clinic Admin & Shop Portal</title>
+    <title>AlphaTails - Clinic Admin & Shop Portal</title>
     <link rel="stylesheet" href="admin.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -19,8 +19,10 @@
         </div>
         <ul class="nav-links">
             <li><a href="#" class="active" onclick="switchTab('dashboard-tab', event)"><i class="fa-solid fa-chart-pie"></i> Dashboard</a></li>
-            <li><a href="#" onclick="switchTab('bookings-tab', event)"><i class="fa-solid fa-calendar-check"></i> Bookings</a></li>
-            <li><a href="#" onclick="switchTab('inventory-tab', event)"><i class="fa-solid fa-boxes-stacked"></i> Inventory & Items</a></li>
+            <li><a href="#" onclick="switchTab('bookings-tab', event)"><i class="fa-solid fa-calendar-check"></i> Appointments</a></li>
+            <li><a href="#" onclick="switchTab('inventory-tab', event)"><i class="fa-solid fa-boxes-stacked"></i> Products & Stock</a></li>
+            <li><a href="#" onclick="switchTab('services-tab', event)"><i class="fa-solid fa-hand-holding-medical"></i> Service Pricing</a></li>
+            <li><a href="#" onclick="switchTab('orders-tab', event)"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a></li>
             <li><a href="#" onclick="switchTab('shop-tab', event)"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
             <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a href="index.html"><i class="fa-solid fa-house"></i> View Website</a></li>
         </ul>
@@ -33,201 +35,251 @@
         <header class="top-header">
             <h1 id="page-title">Dashboard Overview</h1>
             <div class="owner-profile">
-                <span>Dr. Owner (Alpha Tails)</span>
+                <span>Dr. Admin (Alpha Tails)</span>
                 <div class="avatar"><i class="fa-solid fa-user-doctor"></i></div>
             </div>
         </header>
 
-        <!-- TAB 1: DASHBOARD -->
+        <!-- TAB 1: DASHBOARD OVERVIEW -->
         <section id="dashboard-tab" class="tab-section active">
             <div class="stats-grid">
                 <div class="stat-card">
-                    <h3>Pending Bookings</h3>
-                    <p id="stat-pending">2</p>
+                    <h3>Pending Appointments</h3>
+                    <p id="stat-pending">0</p>
                 </div>
                 <div class="stat-card">
-                    <h3>Total Inventory Items</h3>
+                    <h3>Live Store Products</h3>
                     <p id="stat-inventory">0</p>
                 </div>
                 <div class="stat-card">
-                    <h3>Active Categories</h3>
-                    <p>4 Core Types</p>
+                    <h3>Clinic Services</h3>
+                    <p id="stat-services">0</p>
+                </div>
+                <div class="stat-card">
+                    <h3>Customer Orders</h3>
+                    <p id="stat-orders">0</p>
                 </div>
             </div>
             <div class="welcome-banner">
-                <h2>Welcome back to Alpha Tails Admin!</h2>
-                <p>Manage appointments and inventory with instant synchronization to the live shop front.</p>
+                <h2>Welcome to AlphaTails Admin Management</h2>
+                <p>All modifications to product prices, stock, service charges, and appointment statuses synchronize instantly with the customer web store and booking calendar.</p>
             </div>
         </section>
 
-        <!-- TAB 2: BOOKINGS -->
+        <!-- TAB 2: APPOINTMENTS (GROOMING & DOCTOR VISITS) -->
         <section id="bookings-tab" class="tab-section">
             <div class="section-header">
-                <h2>Appointment & Consultation Bookings</h2>
+                <h2>Customer Appointments & Consultations</h2>
+                <p>Manage live bookings made by customers on booking and consultation pages.</p>
+            </div>
+            <div class="shop-filter-bar" style="margin-bottom: 16px;">
+                <button class="filter-btn active" onclick="filterBookings('all', this)">All Appointments</button>
+                <button class="filter-btn" onclick="filterBookings('grooming', this)">Grooming & Boarding</button>
+                <button class="filter-btn" onclick="filterBookings('doctor', this)">Doctor Visits</button>
+                <button class="filter-btn" onclick="filterBookings('Pending', this)">Pending</button>
+                <button class="filter-btn" onclick="filterBookings('Confirmed', this)">Confirmed</button>
             </div>
             <div class="table-container">
                 <table>
                     <thead>
                         <tr>
-                            <th>Booking ID</th>
-                            <th>Pet Owner</th>
-                            <th>Service / Pet Type</th>
+                            <th>Ref ID</th>
+                            <th>Type</th>
+                            <th>Pet Parent</th>
+                            <th>Pet Details</th>
+                            <th>Service / Doctor</th>
                             <th>Date & Time</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="bookings-table-body">
-                        <tr>
-                            <td>#BK-901</td>
-                            <td>Rahul Sharma</td>
-                            <td>Dog Dry Food Consultation / Puppy</td>
-                            <td>05 Nov 2026, 10:30 AM</td>
-                            <td><span class="badge pending">Pending</span></td>
-                            <td>
-                                <button class="btn-confirm" onclick="updateBooking(this, 'Confirmed')">Confirm</button>
-                                <button class="btn-postpone" onclick="openPostponeModal(this)">Postpone</button>
-                                <button class="btn-reject" onclick="updateBooking(this, 'Rejected')">Reject</button>
-                            </td>
-                        </tr>
+                        <tr><td colspan="8" style="text-align:center; padding: 20px;">Loading live appointments from Supabase...</td></tr>
                     </tbody>
                 </table>
             </div>
         </section>
 
-        <!-- TAB 3: INVENTORY & CSV UPLOAD -->
+        <!-- TAB 3: PRODUCTS & INVENTORY MANAGEMENT -->
         <section id="inventory-tab" class="tab-section">
             <div class="section-header">
-                <h2>Inventory Management & Bulk Upload</h2>
-                <p>Add products manually with stock quantities or upload a CSV file.</p>
+                <h2>Product Catalog & Price Management</h2>
+                <p>Modify selling prices, MRP, stock levels, or publish new products directly to the customer store.</p>
             </div>
 
             <!-- BULK CSV UPLOAD CARD -->
             <div class="form-card csv-upload-card" style="margin-bottom: 24px; border: 2px dashed var(--primary); background: #f4fbfb;">
-                <h3><i class="fa-solid fa-file-csv" style="color: var(--primary);"></i> Bulk Upload via CSV File</h3>
+                <h3><i class="fa-solid fa-file-csv" style="color: var(--primary);"></i> Bulk CSV Stock Upload</h3>
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin: 6px 0 14px 0;">
-                    CSV Format Headers: <code>name, sku, company, expiry, sizeNum, sizeUnit, price, quantity, mainCat, subCat1, subCat2, image</code>
+                    CSV Format Headers: <code>sku, name, category, pet_category, brand, price, mrp, stock, badge, image_url, description</code>
                 </p>
                 <div class="inline-inputs">
                     <input type="file" id="csv-file-input" accept=".csv" class="modal-input" style="background: white;">
-                    <button type="button" class="btn-confirm" onclick="handleCsvUpload()"><i class="fa-solid fa-upload"></i> Import CSV Stock</button>
+                    <button type="button" class="btn-confirm" onclick="handleCsvUpload()"><i class="fa-solid fa-upload"></i> Import CSV to Database</button>
                 </div>
             </div>
 
             <!-- MANUAL PRODUCT ADD FORM -->
             <div class="form-card">
-                <h3>Add Single Product Manually</h3>
+                <h3>Add New Product to Store</h3>
                 <form id="inventory-form" onsubmit="handleInventorySubmit(event)" style="margin-top: 14px;">
                     <div class="form-grid">
                         <div class="form-group">
                             <label>Product Name</label>
-                            <input type="text" id="prod-name" placeholder="e.g., Royal Canin Starter" required>
+                            <input type="text" id="prod-name" placeholder="e.g., Royal Canin Maxi Adult" required>
                         </div>
                         <div class="form-group">
                             <label>Product SKU</label>
-                            <input type="text" id="prod-sku" placeholder="e.g., SKU-DRY-001" required>
+                            <input type="text" id="prod-sku" placeholder="e.g., DOG-FOOD-09" required>
                         </div>
                         <div class="form-group">
-                            <label>Company Name</label>
-                            <input type="text" id="prod-company" placeholder="e.g., Mars Petcare" required>
+                            <label>Category</label>
+                            <select id="main-category" required>
+                                <option value="">--Select Category--</option>
+                                <option value="dogfood">Dog Food</option>
+                                <option value="catfood">Cat Food</option>
+                                <option value="deworming">Deworming & Healthcare</option>
+                                <option value="Accessories">Accessories & Leashes</option>
+                                <option value="Grooming">Grooming & Shampoo</option>
+                                <option value="Toys">Pet Toys</option>
+                                <option value="Bedding">Beds & Crates</option>
+                            </select>
                         </div>
                         <div class="form-group">
-                            <label>Expiry Date</label>
-                            <input type="date" id="prod-expiry" required>
+                            <label>Pet Type</label>
+                            <select id="prod-pet-category" required>
+                                <option value="dog">Dogs</option>
+                                <option value="cat">Cats</option>
+                                <option value="All">All Pets</option>
+                            </select>
                         </div>
                         <div class="form-group">
-                            <label>Package Size & Unit</label>
-                            <div class="inline-inputs">
-                                <input type="number" id="prod-size-num" placeholder="e.g. 3" step="0.1" required>
-                                <select id="prod-size-unit" required>
-                                    <option value="kg">kg</option>
-                                    <option value="g">g</option>
-                                    <option value="ml">ml</option>
-                                    <option value="liters">liters</option>
-                                    <option value="pcs">pcs</option>
-                                </select>
-                            </div>
+                            <label>Customer Price (₹)</label>
+                            <input type="number" id="prod-price" placeholder="e.g., 1299" step="0.01" required>
+                        </div>
+                        <div class="form-group">
+                            <label>MRP (₹)</label>
+                            <input type="number" id="prod-mrp" placeholder="e.g., 1599" step="0.01" required>
                         </div>
                         <div class="form-group">
                             <label>Stock Quantity</label>
-                            <input type="number" id="prod-qty" placeholder="e.g., 25" min="0" required>
+                            <input type="number" id="prod-qty" placeholder="e.g., 40" min="0" required>
                         </div>
                         <div class="form-group">
-                            <label>Price (₹)</label>
-                            <input type="number" id="prod-price" placeholder="e.g., 1200" step="0.01" required>
+                            <label>Badge / Offer Tag</label>
+                            <input type="text" id="prod-badge" placeholder="e.g., 15% OFF or Bestseller">
                         </div>
                         <div class="form-group">
-                            <label>Main Category</label>
-                            <select id="main-category" onchange="handleMainCategoryChange()" required>
-                                <option value="">--Select Category--</option>
-                                <option value="Dry food">Dry food</option>
-                                <option value="medicines">Medicines</option>
-                                <option value="Gravy">Gravy</option>
-                                <option value="Gravies">Gravies</option>
-                            </select>
-                        </div>
-                        <div class="form-group" id="sub-cat-container-1">
-                            <label>Sub Category</label>
-                            <select id="sub-category-1" onchange="handleSubCategory1Change()">
-                                <option value="">--Select Main Category First--</option>
-                            </select>
-                        </div>
-                        <div class="form-group" id="sub-cat-container-2" style="display: none;">
-                            <label>Dog Breed Size</label>
-                            <select id="sub-category-2">
-                                <option value="">--Select Breed Size--</option>
-                                <option value="Small">Small</option>
-                                <option value="Medium">Medium</option>
-                                <option value="Large">Large</option>
-                            </select>
+                            <label>Brand Name</label>
+                            <input type="text" id="prod-brand" placeholder="e.g., Royal Canin or AlphaTails">
                         </div>
                     </div>
-                    <div class="form-group full-width">
-                        <label>Product Image URL (Optional)</label>
-                        <input type="url" id="prod-image" placeholder="https://example.com/image.jpg">
+                    <div class="form-group full-width" style="margin-top: 10px;">
+                        <label>Product Image URL</label>
+                        <input type="url" id="prod-image" placeholder="https://images.unsplash.com/photo-..." required>
                     </div>
-                    <button type="submit" class="btn-submit"><i class="fa-solid fa-cloud-arrow-up"></i> Save & Publish to Shop</button>
+                    <div class="form-group full-width" style="margin-top: 10px;">
+                        <label>Description</label>
+                        <textarea id="prod-desc" rows="2" class="modal-input" placeholder="Product features and dietary details..."></textarea>
+                    </div>
+                    <button type="submit" class="btn-submit" style="margin-top: 14px;"><i class="fa-solid fa-cloud-arrow-up"></i> Save & Publish Product</button>
                 </form>
             </div>
 
             <!-- Current Stock Table -->
             <div class="section-header" style="margin-top: 40px;">
-                <h2>Current Stock Inventory List</h2>
+                <h2>Live Product Catalog in Database</h2>
+                <p>Click "Edit Price" on any product to update prices or stock in real-time.</p>
             </div>
             <div class="table-container">
                 <table>
                     <thead>
                         <tr>
                             <th>SKU</th>
-                            <th>Name</th>
-                            <th>Company</th>
+                            <th>Product Name</th>
                             <th>Category</th>
-                            <th>Size</th>
-                            <th>Qty</th>
-                            <th>Expiry</th>
-                            <th>Price</th>
+                            <th>Pet Type</th>
+                            <th>Stock</th>
+                            <th>Selling Price (₹)</th>
+                            <th>MRP (₹)</th>
+                            <th>Badge</th>
                             <th>Action</th>
                         </tr>
                     </thead>
                     <tbody id="inventory-table-body">
-                        <!-- Populated via JS -->
+                        <tr><td colspan="9" style="text-align:center; padding: 20px;">Loading live products from Supabase...</td></tr>
                     </tbody>
                 </table>
             </div>
         </section>
 
-        <!-- TAB 4: LIVE SHOP PREVIEW -->
+        <!-- TAB 4: CLINIC SERVICE PRICING -->
+        <section id="services-tab" class="tab-section">
+            <div class="section-header">
+                <h2>Clinic & Grooming Service Pricing</h2>
+                <p>Set standard rates for clinic visits, grooming sessions, baths, and vaccinations. Updated rates reflect on customer booking screens.</p>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Service Name</th>
+                            <th>Duration</th>
+                            <th>Current Price (₹)</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="services-table-body">
+                        <tr><td colspan="6" style="text-align:center; padding: 20px;">Loading services from Supabase...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 5: CUSTOMER ORDERS -->
+        <section id="orders-tab" class="tab-section">
+            <div class="section-header">
+                <h2>Customer Shop Orders</h2>
+                <p>Track e-commerce purchases placed through the online pet store.</p>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order Ref</th>
+                            <th>Customer Name</th>
+                            <th>Phone</th>
+                            <th>Address / City</th>
+                            <th>Items Purchased</th>
+                            <th>Amount (₹)</th>
+                            <th>Payment</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="orders-table-body">
+                        <tr><td colspan="9" style="text-align:center; padding: 20px;">Loading customer orders from Supabase...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TAB 6: LIVE SHOP PREVIEW -->
         <section id="shop-tab" class="tab-section">
             <div class="shop-hero">
-                <h2>Alpha Tails Pet Store</h2>
-                <p>Browse fresh items uploaded directly from the clinic inventory system.</p>
+                <h2>AlphaTails Pet Store (Live Storefront View)</h2>
+                <p>Showing products exactly as customer sees them at <a href="shop.html" target="_blank" style="color: white; text-decoration: underline;">shop.html</a>.</p>
             </div>
             <div class="shop-filter-bar">
                 <button class="filter-btn active" onclick="filterShop('all', this)">All Items</button>
-                <button class="filter-btn" onclick="filterShop('Dry food', this)">Dry Food</button>
-                <button class="filter-btn" onclick="filterShop('medicines', this)">Medicines</button>
-                <button class="filter-btn" onclick="filterShop('Gravy', this)">Gravy</button>
-                <button class="filter-btn" onclick="filterShop('Gravies', this)">Gravies</button>
+                <button class="filter-btn" onclick="filterShop('dogfood', this)">Dog Food</button>
+                <button class="filter-btn" onclick="filterShop('deworming', this)">Deworming & Meds</button>
+                <button class="filter-btn" onclick="filterShop('Accessories', this)">Accessories</button>
+                <button class="filter-btn" onclick="filterShop('Grooming', this)">Grooming</button>
+                <button class="filter-btn" onclick="filterShop('Toys', this)">Toys</button>
+                <button class="filter-btn" onclick="filterShop('Bedding', this)">Bedding</button>
             </div>
             <div class="shop-grid" id="live-shop-grid">
                 <!-- Dynamically rendered products -->
@@ -236,27 +288,78 @@
 
     </main>
 
-    <!-- POSTPONE MODAL -->
+    <!-- POSTPONE APPOINTMENT MODAL -->
     <div id="postpone-modal" class="modal">
         <div class="modal-content">
-            <h3>Postpone Booking</h3>
-            <p>Select a new date and time:</p>
-            <input type="datetime-local" id="new-postpone-date" class="modal-input">
+            <h3>Postpone Appointment</h3>
+            <p>Select a new appointment date & time:</p>
+            <input type="datetime-local" id="new-postpone-date" class="modal-input" style="margin-bottom: 12px;">
             <div class="modal-buttons">
-                <button class="btn-confirm" onclick="confirmPostpone()">Confirm</button>
-                <button class="btn-reject" onclick="closePostponeModal()">Cancel</button>
+                <button type="button" class="btn-confirm" onclick="confirmPostpone()">Confirm Reschedule</button>
+                <button type="button" class="btn-reject" onclick="closePostponeModal()">Cancel</button>
             </div>
         </div>
     </div>
 
-    <!-- Supabase Connection -->
+    <!-- EDIT PRODUCT PRICE & STOCK MODAL -->
+    <div id="edit-product-modal" class="modal">
+        <div class="modal-content" style="max-width: 440px;">
+            <h3 id="edit-prod-title">Update Product Details</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted);">Changes will immediately reflect on the live customer shop page.</p>
+            <input type="hidden" id="edit-prod-id">
+            
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px;">
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Selling Price (₹)</label>
+                    <input type="number" id="edit-prod-price" class="modal-input" step="0.01" required>
+                </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">MRP (₹)</label>
+                    <input type="number" id="edit-prod-mrp" class="modal-input" step="0.01">
+                </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Stock Quantity</label>
+                    <input type="number" id="edit-prod-stock" class="modal-input" min="0" required>
+                </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Offer Badge / Tag</label>
+                    <input type="text" id="edit-prod-badge" class="modal-input" placeholder="e.g., 15% OFF or Bestseller">
+                </div>
+            </div>
+
+            <div class="modal-buttons">
+                <button type="button" class="btn-confirm" onclick="saveProductPriceChanges()"><i class="fa-solid fa-check"></i> Save to Supabase</button>
+                <button type="button" class="btn-reject" onclick="closeEditProductModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- EDIT SERVICE PRICE MODAL -->
+    <div id="edit-service-modal" class="modal">
+        <div class="modal-content" style="max-width: 400px;">
+            <h3 id="edit-service-title">Update Service Price</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted);">This rate will immediately show up on customer booking forms.</p>
+            <input type="hidden" id="edit-service-id">
+
+            <div style="margin-top: 10px;">
+                <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark);">Price (₹)</label>
+                <input type="number" id="edit-service-price" class="modal-input" step="0.01" required>
+            </div>
+
+            <div class="modal-buttons">
+                <button type="button" class="btn-confirm" onclick="saveServicePriceChanges()"><i class="fa-solid fa-check"></i> Update Service Price</button>
+                <button type="button" class="btn-reject" onclick="closeEditServiceModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Supabase Connection & Admin Script -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         const SUPABASE_URL = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
         const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
-        const supabaseClient = window.supabase.createClient("https://hknuzqtfqpfulsgaqnhh.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ");
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     </script>
-
     <script src="admin.js"></script>
 </body>
 </html>

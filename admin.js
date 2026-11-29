@@ -1,197 +1,540 @@
-let inventoryList = JSON.parse(localStorage.getItem('alphatails_inventory')) || [];
-let activeTargetBookingRow = null;
+// ==============================================================================
+// ALPHATAILS: ADMIN DASHBOARD & LIVE SUPABASE INTEGRATION
+// Handles Bi-Directional Sync: Products, Prices, Appointments, Services, Orders
+// ==============================================================================
 
+// State Storage
+let liveProducts = [];
+let liveAppointments = [];
+let liveServices = [];
+let liveOrders = [];
+let activeTargetAppointment = null;
+
+// Initialize on DOM Ready
 document.addEventListener('DOMContentLoaded', () => {
-    renderInventory();
-    renderLiveShop('all');
-    updateDashboardStats();
+    initAdminPortal();
 });
 
+async function initAdminPortal() {
+    await Promise.all([
+        loadDashboardStats(),
+        loadAppointments(),
+        loadProducts(),
+        loadServices(),
+        loadOrders()
+    ]);
+}
+
+// Tab Switching Helper
 function switchTab(tabId, event) {
     if (event) event.preventDefault();
     document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
     document.querySelectorAll('.sidebar .nav-links a').forEach(l => l.classList.remove('active'));
-    document.getElementById(tabId).classList.add('active');
-    if (event) {
+    
+    const target = document.getElementById(tabId);
+    if (target) target.classList.add('active');
+
+    if (event && event.currentTarget) {
         event.currentTarget.classList.add('active');
-        document.getElementById('page-title').innerText = event.currentTarget.innerText.trim();
+        const titleEl = document.getElementById('page-title');
+        if (titleEl) titleEl.innerText = event.currentTarget.innerText.trim();
     }
 }
 
-function updateBooking(button, statusText) {
-    const row = button.closest('tr');
-    const badgeCell = row.querySelector('td:nth-child(5)');
-    let badgeClass = 'pending';
-    if (statusText === 'Confirmed') badgeClass = 'confirmed';
-    if (statusText === 'Rejected') badgeClass = 'rejected';
-    if (statusText === 'Postponed') badgeClass = 'postponed';
-    badgeCell.innerHTML = `<span class="badge ${badgeClass}">${statusText}</span>`;
-    updateDashboardStats();
+// ==============================================================================
+// 1. DASHBOARD METRICS
+// ==============================================================================
+async function loadDashboardStats() {
+    if (typeof supabaseClient === 'undefined') return;
+
+    try {
+        // Pending Appointments (Bookings + Consultations)
+        const [resB, resC, resP, resS, resO] = await Promise.all([
+            supabaseClient.from('bookings').select('id', { count: 'exact' }).eq('status', 'Pending'),
+            supabaseClient.from('doctor_consultations').select('id', { count: 'exact' }).eq('status', 'Pending'),
+            supabaseClient.from('products').select('id', { count: 'exact' }).eq('is_active', true),
+            supabaseClient.from('services').select('id', { count: 'exact' }).eq('is_active', true),
+            supabaseClient.from('shop_orders').select('id', { count: 'exact' })
+        ]);
+
+        const pendingCount = (resB.count || 0) + (resC.count || 0);
+        document.getElementById('stat-pending').innerText = pendingCount;
+        document.getElementById('stat-inventory').innerText = resP.count || 0;
+        document.getElementById('stat-services').innerText = resS.count || 0;
+        document.getElementById('stat-orders').innerText = resO.count || 0;
+    } catch (err) {
+        console.warn('Dashboard stats error:', err);
+    }
 }
 
-function openPostponeModal(button) {
-    activeTargetBookingRow = button.closest('tr');
-    document.getElementById('postpone-modal').style.display = 'flex';
+// ==============================================================================
+// 2. APPOINTMENTS (GROOMING & DOCTOR CONSULTATIONS)
+// ==============================================================================
+async function loadAppointments() {
+    const tbody = document.getElementById('bookings-table-body');
+    if (typeof supabaseClient === 'undefined') {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color: var(--danger);">Supabase not connected.</td></tr>';
+        return;
+    }
+
+    try {
+        const [bookingsRes, consultsRes] = await Promise.all([
+            supabaseClient.from('bookings').select('*').order('created_at', { ascending: false }),
+            supabaseClient.from('doctor_consultations').select('*').order('created_at', { ascending: false })
+        ]);
+
+        const list = [];
+        if (bookingsRes.data) {
+            bookingsRes.data.forEach(b => {
+                list.push({
+                    id: b.id,
+                    type: 'Grooming / Clinic',
+                    ref: b.booking_ref || 'BK-' + b.id.slice(0, 6),
+                    parentName: b.owner_name || 'Customer',
+                    phone: b.phone || 'N/A',
+                    petName: b.pet_name || 'Pet',
+                    petType: b.pet_type || 'Dog',
+                    service: b.service_type || 'Grooming',
+                    date: b.appointment_date,
+                    time: b.appointment_time,
+                    status: b.status || 'Pending',
+                    rawTable: 'bookings'
+                });
+            });
+        }
+
+        if (consultsRes.data) {
+            consultsRes.data.forEach(c => {
+                list.push({
+                    id: c.id,
+                    type: 'Doctor Visit',
+                    ref: c.consultation_ref || 'DOC-' + c.id.slice(0, 6),
+                    parentName: c.owner_name || 'Customer',
+                    phone: c.phone || 'N/A',
+                    petName: c.pet_name || 'Pet',
+                    petType: c.pet_type || 'Dog',
+                    service: `${c.doctor_name || 'Vet'} (${c.consultation_mode || 'Clinic'})`,
+                    date: c.preferred_date,
+                    time: c.preferred_time,
+                    status: c.status || 'Pending',
+                    rawTable: 'doctor_consultations'
+                });
+            });
+        }
+
+        // Sort by date descending
+        list.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+        liveAppointments = list;
+        renderAppointments('all');
+        loadDashboardStats();
+    } catch (err) {
+        console.error('Error loading appointments:', err);
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--danger);">Failed to load appointments: ${err.message}</td></tr>`;
+    }
+}
+
+function renderAppointments(filter) {
+    const tbody = document.getElementById('bookings-table-body');
+    tbody.innerHTML = '';
+
+    let filtered = liveAppointments;
+    if (filter === 'grooming') {
+        filtered = liveAppointments.filter(a => a.type === 'Grooming / Clinic');
+    } else if (filter === 'doctor') {
+        filtered = liveAppointments.filter(a => a.type === 'Doctor Visit');
+    } else if (filter === 'Pending' || filter === 'Confirmed') {
+        filtered = liveAppointments.filter(a => a.status === filter);
+    }
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding: 24px;">No appointments found under this filter.</td></tr>';
+        return;
+    }
+
+    filtered.forEach(item => {
+        let badgeClass = 'pending';
+        if (item.status === 'Confirmed') badgeClass = 'confirmed';
+        if (item.status === 'Completed') badgeClass = 'confirmed';
+        if (item.status === 'Postponed') badgeClass = 'postponed';
+        if (item.status === 'Rejected' || item.status === 'Cancelled') badgeClass = 'rejected';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><code>${item.ref}</code></td>
+            <td><span style="font-size: 0.75rem; font-weight: bold; background: #e0f2fe; color: #0369a1; padding: 3px 8px; border-radius: 6px;">${item.type}</span></td>
+            <td><strong>${item.parentName}</strong><br><small style="color: var(--text-muted);">${item.phone}</small></td>
+            <td>${item.petName} <small>(${item.petType})</small></td>
+            <td><strong>${item.service}</strong></td>
+            <td>${item.date || 'TBD'} ${item.time ? '• ' + item.time : ''}</td>
+            <td><span class="badge ${badgeClass}">${item.status}</span></td>
+            <td>
+                <button class="btn-confirm" onclick="updateAppointmentStatus('${item.id}', '${item.rawTable}', 'Confirmed')" title="Confirm Appointment"><i class="fa-solid fa-check"></i></button>
+                <button class="btn-postpone" onclick="openPostponeModal('${item.id}', '${item.rawTable}')" title="Reschedule Date"><i class="fa-solid fa-calendar-days"></i></button>
+                <button class="btn-reject" onclick="updateAppointmentStatus('${item.id}', '${item.rawTable}', 'Cancelled')" title="Cancel Appointment"><i class="fa-solid fa-xmark"></i></button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function filterBookings(category, btn) {
+    if (btn) {
+        document.querySelectorAll('#bookings-tab .filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+    renderAppointments(category);
+}
+
+async function updateAppointmentStatus(id, rawTable, statusText) {
+    if (!confirm(`Update appointment status to "${statusText}"?`)) return;
+
+    try {
+        const { error } = await supabaseClient
+            .from(rawTable)
+            .update({ status: statusText })
+            .eq('id', id);
+
+        if (error) throw error;
+
+        // Update local item
+        const item = liveAppointments.find(a => a.id === id);
+        if (item) item.status = statusText;
+
+        renderAppointments('all');
+        loadDashboardStats();
+    } catch (err) {
+        alert('Could not update appointment: ' + err.message);
+    }
+}
+
+function openPostponeModal(id, rawTable) {
+    activeTargetAppointment = { id, rawTable };
+    document.getElementById('postpone-modal').classList.add('show');
 }
 
 function closePostponeModal() {
-    document.getElementById('postpone-modal').style.display = 'none';
-    activeTargetBookingRow = null;
+    document.getElementById('postpone-modal').classList.remove('show');
+    activeTargetAppointment = null;
 }
 
-function confirmPostpone() {
+async function confirmPostpone() {
     const newDateVal = document.getElementById('new-postpone-date').value;
-    if (!newDateVal) { alert('Please choose a valid date.'); return; }
-    if (activeTargetBookingRow) {
-        const dateCell = activeTargetBookingRow.querySelector('td:nth-child(4)');
-        const formattedDate = new Date(newDateVal).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-        dateCell.innerText = formattedDate;
-        updateBooking(activeTargetBookingRow.querySelector('.btn-confirm') || activeTargetBookingRow.querySelector('.btn-postpone'), 'Postponed');
-    }
-    closePostponeModal();
-}
+    if (!newDateVal) { alert('Please select a valid date.'); return; }
+    if (!activeTargetAppointment) return;
 
-function handleMainCategoryChange() {
-    const mainCat = document.getElementById('main-category').value;
-    const sub1Container = document.getElementById('sub-cat-container-1');
-    const sub2Container = document.getElementById('sub-cat-container-2');
-    const sub1Select = document.getElementById('sub-category-1');
-    sub1Select.innerHTML = '<option value="">--Select Sub Category--</option>';
-    sub2Container.style.display = 'none';
+    try {
+        const formattedDate = newDateVal.split('T')[0];
+        const formattedTime = newDateVal.split('T')[1] || '10:00 AM';
 
-    if (mainCat) {
-        sub1Container.style.display = 'flex';
-        const options = (mainCat === 'medicines') ? ['cat', 'dog'] : ['cat', 'dog', 'puppy', 'kitten'];
-        options.forEach(sub => {
-            sub1Select.innerHTML += `<option value="${sub}">${sub.charAt(0).toUpperCase() + sub.slice(1)}</option>`;
-        });
-    } else {
-        sub1Container.style.display = 'none';
-    }
-}
+        const updatePayload = {
+            status: 'Postponed'
+        };
 
-function handleSubCategory1Change() {
-    const mainCat = document.getElementById('main-category').value;
-    const sub1Val = document.getElementById('sub-category-1').value;
-    const sub2Container = document.getElementById('sub-cat-container-2');
-    if (mainCat === 'Dry food' && sub1Val === 'dog') {
-        sub2Container.style.display = 'flex';
-    } else {
-        sub2Container.style.display = 'none';
+        if (activeTargetAppointment.rawTable === 'bookings') {
+            updatePayload.appointment_date = formattedDate;
+            updatePayload.appointment_time = formattedTime;
+        } else {
+            updatePayload.preferred_date = formattedDate;
+            updatePayload.preferred_time = formattedTime;
+        }
+
+        const { error } = await supabaseClient
+            .from(activeTargetAppointment.rawTable)
+            .update(updatePayload)
+            .eq('id', activeTargetAppointment.id);
+
+        if (error) throw error;
+
+        closePostponeModal();
+        await loadAppointments();
+        alert('Appointment postponed successfully!');
+    } catch (err) {
+        alert('Could not postpone: ' + err.message);
     }
 }
 
-function handleInventorySubmit(event) {
+// ==============================================================================
+// 3. PRODUCTS & INVENTORY (WITH REAL-TIME PRICE & STOCK UPDATE)
+// ==============================================================================
+async function loadProducts() {
+    const tbody = document.getElementById('inventory-table-body');
+    if (typeof supabaseClient === 'undefined') return;
+
+    try {
+        const { data, error } = await supabaseClient
+            .from('products')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+
+        liveProducts = data || [];
+        renderInventoryTable();
+        renderLiveShop('all');
+        loadDashboardStats();
+    } catch (err) {
+        console.error('Error fetching products:', err);
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--danger);">Failed to load products: ${err.message}</td></tr>`;
+    }
+}
+
+function renderInventoryTable() {
+    const tbody = document.getElementById('inventory-table-body');
+    tbody.innerHTML = '';
+
+    if (liveProducts.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 24px;">No products found in database.</td></tr>`;
+        return;
+    }
+
+    liveProducts.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><code>${item.sku || 'N/A'}</code></td>
+            <td>
+                <strong>${item.name}</strong><br>
+                <small style="color: var(--text-muted);">${item.brand || 'AlphaTails'}</small>
+            </td>
+            <td><span class="badge confirmed">${item.category || 'General'}</span></td>
+            <td>${item.pet_category || item.pet_type || 'All'}</td>
+            <td>
+                <span style="font-weight: bold; color: ${item.stock > 10 ? 'var(--primary-dark)' : 'var(--danger)'};">
+                    ${item.stock !== undefined ? item.stock : (item.stock_quantity || 0)} units
+                </span>
+            </td>
+            <td><strong style="font-size: 1rem; color: #023047;">₹${Number(item.price).toFixed(2)}</strong></td>
+            <td><span style="text-decoration: line-through; color: var(--text-muted);">₹${Number(item.mrp || item.price).toFixed(2)}</span></td>
+            <td><span class="badge pending">${item.badge || 'Standard'}</span></td>
+            <td>
+                <button class="btn-confirm" onclick="openEditProductModal('${item.id}')" title="Edit Selling Price & Stock" style="padding: 6px 10px; font-size: 0.8rem;">
+                    <i class="fa-solid fa-pen-to-square"></i> Edit Price
+                </button>
+                <button class="btn-delete" onclick="deleteProduct('${item.id}', '${item.name.replace(/'/g, "\\'")}')" title="Delete Product" style="margin-left: 4px;">
+                    <i class="fa-solid fa-trash"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+// Open Edit Product Modal
+function openEditProductModal(id) {
+    const product = liveProducts.find(p => p.id === id);
+    if (!product) return;
+
+    document.getElementById('edit-prod-id').value = product.id;
+    document.getElementById('edit-prod-title').innerText = `Edit: ${product.name}`;
+    document.getElementById('edit-prod-price').value = Number(product.price);
+    document.getElementById('edit-prod-mrp').value = Number(product.mrp || product.price);
+    document.getElementById('edit-prod-stock').value = product.stock !== undefined ? product.stock : (product.stock_quantity || 0);
+    document.getElementById('edit-prod-badge').value = product.badge || '';
+
+    document.getElementById('edit-product-modal').classList.add('show');
+}
+
+function closeEditProductModal() {
+    document.getElementById('edit-product-modal').classList.remove('show');
+}
+
+// Save Product Price Changes Directly to Supabase
+async function saveProductPriceChanges() {
+    const id = document.getElementById('edit-prod-id').value;
+    const newPrice = parseFloat(document.getElementById('edit-prod-price').value);
+    const newMrp = parseFloat(document.getElementById('edit-prod-mrp').value);
+    const newStock = parseInt(document.getElementById('edit-prod-stock').value) || 0;
+    const newBadge = document.getElementById('edit-prod-badge').value.trim() || 'Popular';
+
+    if (isNaN(newPrice) || newPrice < 0) {
+        alert('Please enter a valid price.');
+        return;
+    }
+
+    try {
+        const { error } = await supabaseClient
+            .from('products')
+            .update({
+                price: newPrice,
+                mrp: isNaN(newMrp) ? newPrice : newMrp,
+                stock: newStock,
+                stock_quantity: newStock,
+                badge: newBadge,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', id);
+
+        if (error) throw error;
+
+        // Update local object
+        const p = liveProducts.find(item => item.id === id);
+        if (p) {
+            p.price = newPrice;
+            p.mrp = isNaN(newMrp) ? newPrice : newMrp;
+            p.stock = newStock;
+            p.stock_quantity = newStock;
+            p.badge = newBadge;
+        }
+
+        closeEditProductModal();
+        renderInventoryTable();
+        renderLiveShop('all');
+        alert('✅ Product price and inventory updated! Customers will immediately see this new price.');
+    } catch (err) {
+        alert('Could not update product: ' + err.message);
+    }
+}
+
+// Add New Product
+async function handleInventorySubmit(event) {
     event.preventDefault();
-    const newItem = {
-        id: Date.now(),
-        name: document.getElementById('prod-name').value,
-        sku: document.getElementById('prod-sku').value,
-        company: document.getElementById('prod-company').value,
-        expiry: document.getElementById('prod-expiry').value,
-        size: `${document.getElementById('prod-size-num').value} ${document.getElementById('prod-size-unit').value}`,
-        quantity: parseInt(document.getElementById('prod-qty').value) || 0,
-        price: parseFloat(document.getElementById('prod-price').value),
-        mainCat: document.getElementById('main-category').value,
-        subCat1: document.getElementById('sub-category-1').value,
-        subCat2: document.getElementById('sub-category-2').value,
-        image: document.getElementById('prod-image').value || ''
+
+    const name = document.getElementById('prod-name').value.trim();
+    const sku = document.getElementById('prod-sku').value.trim();
+    const category = document.getElementById('main-category').value;
+    const petCategory = document.getElementById('prod-pet-category').value;
+    const price = parseFloat(document.getElementById('prod-price').value);
+    const mrp = parseFloat(document.getElementById('prod-mrp').value) || price;
+    const stock = parseInt(document.getElementById('prod-qty').value) || 0;
+    const badge = document.getElementById('prod-badge').value.trim() || 'New';
+    const brand = document.getElementById('prod-brand').value.trim() || 'AlphaTails';
+    const imageUrl = document.getElementById('prod-image').value.trim();
+    const description = document.getElementById('prod-desc').value.trim();
+
+    // Auto-generate clean slug
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Date.now().toString().slice(-4);
+
+    const payload = {
+        name,
+        sku,
+        slug,
+        category,
+        pet_category: petCategory,
+        pet_type: petCategory,
+        price,
+        mrp,
+        stock,
+        stock_quantity: stock,
+        badge,
+        brand,
+        image_url: imageUrl || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
+        description,
+        is_active: true
     };
 
-    inventoryList.unshift(newItem);
-    localStorage.setItem('alphatails_inventory', JSON.stringify(inventoryList));
-    document.getElementById('inventory-form').reset();
-    document.getElementById('sub-cat-container-2').style.display = 'none';
-    renderInventory();
-    renderLiveShop('all');
-    updateDashboardStats();
-    alert('Product successfully added and published to the shop!');
+    try {
+        const { data, error } = await supabaseClient
+            .from('products')
+            .insert([payload])
+            .select();
+
+        if (error) throw error;
+
+        document.getElementById('inventory-form').reset();
+        await loadProducts();
+        alert('✅ Product successfully added and published to the live customer shop!');
+    } catch (err) {
+        alert('Could not add product: ' + err.message);
+    }
 }
 
+// Bulk CSV Upload
 function handleCsvUpload() {
     const fileInput = document.getElementById('csv-file-input');
     const file = fileInput.files[0];
     if (!file) { alert('Please select a CSV file.'); return; }
 
     const reader = new FileReader();
-    reader.onload = function(e) {
-        const lines = e.target.result.split('\n');
-        let count = 0;
+    reader.onload = async function(e) {
+        const lines = e.target.result.split(/\r?\n/);
+        let itemsToInsert = [];
+
         for (let i = 1; i < lines.length; i++) {
             const line = lines[i].trim();
             if (!line) continue;
             const cols = line.split(',').map(v => v.trim());
-            if (cols.length >= 9) {
-                inventoryList.unshift({
-                    id: Date.now() + i,
-                    name: cols[0],
-                    sku: cols[1],
-                    company: cols[2],
-                    expiry: cols[3],
-                    size: `${cols[4]} ${cols[5]}`,
-                    price: parseFloat(cols[6]) || 0,
-                    quantity: parseInt(cols[7]) || 0,
-                    mainCat: cols[8],
-                    subCat1: cols[9] || '',
-                    subCat2: cols[10] || '',
-                    image: cols[11] || ''
+
+            if (cols.length >= 7) {
+                const name = cols[1] || cols[0];
+                const sku = cols[0] || ('SKU-' + Date.now() + i);
+                const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + i;
+                const price = parseFloat(cols[6]) || 499;
+
+                itemsToInsert.push({
+                    sku: sku,
+                    slug: slug,
+                    name: name,
+                    category: cols[2] || 'Accessories',
+                    pet_category: cols[3] || 'All',
+                    pet_type: cols[3] || 'All',
+                    brand: cols[4] || 'AlphaTails',
+                    price: price,
+                    mrp: parseFloat(cols[7]) || price * 1.2,
+                    stock: parseInt(cols[8]) || 50,
+                    stock_quantity: parseInt(cols[8]) || 50,
+                    badge: cols[9] || 'Popular',
+                    image_url: cols[10] || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
+                    description: cols[11] || '',
+                    is_active: true
                 });
-                count++;
             }
         }
-        localStorage.setItem('alphatails_inventory', JSON.stringify(inventoryList));
-        fileInput.value = '';
-        renderInventory();
-        renderLiveShop('all');
-        updateDashboardStats();
-        alert(`Successfully imported ${count} items from CSV!`);
+
+        if (itemsToInsert.length === 0) {
+            alert('No valid rows found in CSV. Please verify column headers.');
+            return;
+        }
+
+        try {
+            const { error } = await supabaseClient
+                .from('products')
+                .upsert(itemsToInsert, { onConflict: 'sku' });
+
+            if (error) throw error;
+
+            fileInput.value = '';
+            await loadProducts();
+            alert(`✅ Successfully imported ${itemsToInsert.length} products to Supabase!`);
+        } catch (err) {
+            alert('CSV Import error: ' + err.message);
+        }
     };
     reader.readAsText(file);
 }
 
-function renderInventory() {
-    const tbody = document.getElementById('inventory-table-body');
-    tbody.innerHTML = '';
-    if (inventoryList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted);">No inventory items uploaded yet.</td></tr>`;
-        return;
-    }
-    inventoryList.forEach(item => {
-        let cat = `${item.mainCat} > ${item.subCat1}`;
-        if (item.subCat2) cat += ` > ${item.subCat2}`;
-        tbody.innerHTML += `
-            <tr>
-                <td><code>${item.sku}</code></td>
-                <td><strong>${item.name}</strong></td>
-                <td>${item.company}</td>
-                <td><span class="badge confirmed">${cat}</span></td>
-                <td>${item.size}</td>
-                <td><strong>${item.quantity}</strong></td>
-                <td>${item.expiry}</td>
-                <td>₹${item.price.toFixed(2)}</td>
-                <td><button class="btn-delete" onclick="deleteInventoryItem(${item.id})"><i class="fa-solid fa-trash"></i></button></td>
-            </tr>
-        `;
-    });
-}
+// Delete Product
+async function deleteProduct(id, name) {
+    if (!confirm(`Are you sure you want to delete "${name}" from store?`)) return;
 
-function deleteInventoryItem(id) {
-    if (confirm('Delete this item?')) {
-        inventoryList = inventoryList.filter(i => i.id !== id);
-        localStorage.setItem('alphatails_inventory', JSON.stringify(inventoryList));
-        renderInventory();
+    try {
+        const { error } = await supabaseClient
+            .from('products')
+            .delete()
+            .eq('id', id);
+
+        if (error) throw error;
+
+        liveProducts = liveProducts.filter(p => p.id !== id);
+        renderInventoryTable();
         renderLiveShop('all');
-        updateDashboardStats();
+        loadDashboardStats();
+        alert('Product deleted successfully.');
+    } catch (err) {
+        alert('Could not delete product: ' + err.message);
     }
 }
 
+// Live Shop Rendering in Admin
 function renderLiveShop(filterCategory) {
     const shopGrid = document.getElementById('live-shop-grid');
+    if (!shopGrid) return;
+
     shopGrid.innerHTML = '';
-    const items = filterCategory === 'all' ? inventoryList : inventoryList.filter(i => i.mainCat === filterCategory);
+    const items = filterCategory === 'all'
+        ? liveProducts
+        : liveProducts.filter(i => (i.category || '').toLowerCase() === filterCategory.toLowerCase());
 
     if (items.length === 0) {
-        shopGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 40px;">No items available right now.</p>`;
+        shopGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 40px;">No products found in this category.</p>`;
         return;
     }
 
@@ -199,14 +542,14 @@ function renderLiveShop(filterCategory) {
         shopGrid.innerHTML += `
             <div class="product-card">
                 <div class="product-thumb">
-                    ${item.image ? `<img src="${item.image}" alt="${item.name}">` : '<i class="fa-solid fa-box-open"></i>'}
+                    ${item.image_url ? `<img src="${item.image_url}" alt="${item.name}">` : '<i class="fa-solid fa-box-open"></i>'}
                 </div>
                 <div class="product-body">
-                    <span class="product-category-tag">${item.mainCat}</span>
+                    <span class="product-category-tag">${item.category}</span>
                     <h3 class="product-title">${item.name}</h3>
-                    <p class="product-meta">By: ${item.company} | Size: ${item.size}</p>
-                    <p class="product-meta">Stock: <strong>${item.quantity} units available</strong></p>
-                    <div class="product-price">₹${item.price.toFixed(2)}</div>
+                    <p class="product-meta">Target Pet: ${item.pet_category || 'All'}</p>
+                    <p class="product-meta">Stock Available: <strong>${item.stock !== undefined ? item.stock : item.stock_quantity} units</strong></p>
+                    <div class="product-price">₹${Number(item.price).toFixed(2)}</div>
                 </div>
             </div>
         `;
@@ -215,11 +558,192 @@ function renderLiveShop(filterCategory) {
 
 function filterShop(category, btn) {
     document.querySelectorAll('.shop-filter-bar .filter-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    if (btn) btn.classList.add('active');
     renderLiveShop(category);
 }
 
-function updateDashboardStats() {
-    document.getElementById('stat-inventory').innerText = inventoryList.length;
-    document.getElementById('stat-pending').innerText = document.querySelectorAll('#bookings-table-body .badge.pending').length;
+// ==============================================================================
+// 4. CLINIC SERVICES & GROOMING PRICING
+// ==============================================================================
+async function loadServices() {
+    const tbody = document.getElementById('services-table-body');
+    if (typeof supabaseClient === 'undefined') return;
+
+    try {
+        const { data, error } = await supabaseClient
+            .from('services')
+            .select('*')
+            .order('category', { ascending: true });
+
+        if (error) throw error;
+
+        liveServices = data || [];
+        renderServicesTable();
+        loadDashboardStats();
+    } catch (err) {
+        console.error('Error fetching services:', err);
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color: var(--danger);">Failed to load services: ${err.message}</td></tr>`;
+    }
+}
+
+function renderServicesTable() {
+    const tbody = document.getElementById('services-table-body');
+    tbody.innerHTML = '';
+
+    if (liveServices.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">No services found in database.</td></tr>`;
+        return;
+    }
+
+    liveServices.forEach(srv => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><span class="badge confirmed">${srv.category || 'General'}</span></td>
+            <td><strong>${srv.name}</strong><br><small style="color: var(--text-muted);">${srv.description || ''}</small></td>
+            <td>${srv.duration_minutes || 30} mins</td>
+            <td><strong style="font-size: 1rem; color: #0f766e;">₹${Number(srv.price).toFixed(2)}</strong></td>
+            <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
+            <td>
+                <button class="btn-confirm" onclick="openEditServiceModal('${srv.id}')" title="Edit Service Price" style="padding: 6px 12px; font-size: 0.8rem;">
+                    <i class="fa-solid fa-pen-to-square"></i> Edit Price
+                </button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function openEditServiceModal(id) {
+    const srv = liveServices.find(s => s.id === id);
+    if (!srv) return;
+
+    document.getElementById('edit-service-id').value = srv.id;
+    document.getElementById('edit-service-title').innerText = `Edit: ${srv.name}`;
+    document.getElementById('edit-service-price').value = Number(srv.price);
+
+    document.getElementById('edit-service-modal').classList.add('show');
+}
+
+function closeEditServiceModal() {
+    document.getElementById('edit-service-modal').classList.remove('show');
+}
+
+async function saveServicePriceChanges() {
+    const id = document.getElementById('edit-service-id').value;
+    const newPrice = parseFloat(document.getElementById('edit-service-price').value);
+
+    if (isNaN(newPrice) || newPrice < 0) {
+        alert('Please enter a valid price.');
+        return;
+    }
+
+    try {
+        const { error } = await supabaseClient
+            .from('services')
+            .update({ price: newPrice, base_price: newPrice })
+            .eq('id', id);
+
+        if (error) throw error;
+
+        const srv = liveServices.find(s => s.id === id);
+        if (srv) {
+            srv.price = newPrice;
+            srv.base_price = newPrice;
+        }
+
+        closeEditServiceModal();
+        renderServicesTable();
+        alert('✅ Service price updated! Booking screens will now charge this updated fee.');
+    } catch (err) {
+        alert('Could not update service price: ' + err.message);
+    }
+}
+
+// ==============================================================================
+// 5. CUSTOMER SHOP ORDERS
+// ==============================================================================
+async function loadOrders() {
+    const tbody = document.getElementById('orders-table-body');
+    if (typeof supabaseClient === 'undefined') return;
+
+    try {
+        const { data, error } = await supabaseClient
+            .from('shop_orders')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+
+        liveOrders = data || [];
+        renderOrdersTable();
+        loadDashboardStats();
+    } catch (err) {
+        console.error('Error fetching orders:', err);
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--danger);">Failed to load orders: ${err.message}</td></tr>`;
+    }
+}
+
+function renderOrdersTable() {
+    const tbody = document.getElementById('orders-table-body');
+    tbody.innerHTML = '';
+
+    if (liveOrders.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 24px;">No customer orders placed yet.</td></tr>`;
+        return;
+    }
+
+    liveOrders.forEach(o => {
+        let itemsDesc = 'Items';
+        if (Array.isArray(o.items)) {
+            itemsDesc = o.items.map(i => `${i.name || 'Item'} (x${i.qty || 1})`).join(', ');
+        }
+
+        let badgeClass = 'pending';
+        if (o.order_status === 'Delivered') badgeClass = 'confirmed';
+        if (o.order_status === 'Dispatched') badgeClass = 'postponed';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><code>${o.order_ref || 'ORD-' + o.id.slice(0, 6)}</code></td>
+            <td><strong>${o.customer_name || 'Customer'}</strong></td>
+            <td>${o.phone || 'N/A'}</td>
+            <td>${o.delivery_address || o.city || 'Tirupati'}</td>
+            <td><small>${itemsDesc}</small></td>
+            <td><strong>₹${Number(o.total_amount || 0).toFixed(2)}</strong></td>
+            <td><span class="badge ${o.payment_status === 'Paid' ? 'confirmed' : 'pending'}">${o.payment_status || 'Pending'}</span></td>
+            <td><span class="badge ${badgeClass}">${o.order_status || 'Processing'}</span></td>
+            <td>
+                <select onchange="updateOrderStatus('${o.id}', this.value)" style="font-size: 0.8rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border);">
+                    <option value="">Change Status...</option>
+                    <option value="Processing">Processing</option>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="Dispatched">Dispatched</option>
+                    <option value="Delivered">Delivered</option>
+                    <option value="Cancelled">Cancelled</option>
+                </select>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+async function updateOrderStatus(id, newStatus) {
+    if (!newStatus) return;
+
+    try {
+        const { error } = await supabaseClient
+            .from('shop_orders')
+            .update({ order_status: newStatus })
+            .eq('id', id);
+
+        if (error) throw error;
+
+        const order = liveOrders.find(o => o.id === id);
+        if (order) order.order_status = newStatus;
+
+        renderOrdersTable();
+        alert(`Order status updated to "${newStatus}"!`);
+    } catch (err) {
+        alert('Could not update order status: ' + err.message);
+    }
 }
