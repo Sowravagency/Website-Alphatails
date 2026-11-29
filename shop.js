@@ -241,7 +241,7 @@ async function checkoutOrder(customerDetails) {
     return orderRef;
   } catch (err) {
     console.error('Checkout failed:', err);
-    alert('Order submission failed. Please try again.');
+    alert('Unable to place your order right now. Please check your connection and try again, or contact us for assistance.');
     return false;
   }
 }

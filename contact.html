@@ -346,14 +346,14 @@
             });
 
             if (response.ok) {
-                showToast('Inquiry submitted successfully! We will respond within 2 hours.');
+                showToast('Thank you! Your message has been sent. We will get back to you shortly.');
                 form.reset();
             } else {
-                showToast('Inquiry saved! Our team will reach out shortly.');
+                showToast('Thank you! Your message has been received. Our team will reach out shortly.');
                 form.reset();
             }
         } catch (error) {
-            showToast('Network error. Please check your connection.');
+            showToast('Unable to send your message right now. Please check your internet connection or call us directly.');
         } finally {
             submitBtn.innerHTML = originalBtnText;
             submitBtn.disabled = false;

@@ -92,7 +92,7 @@ async function handleBookingSubmit(e) {
   }
 
   closeBookingModal();
-  showToast(`Doctor visit request booked (${consultRef})!`);
+  showToast(`Doctor consultation booked successfully! (Ref: ${consultRef}). Our team will contact you shortly.`);
   e.target.reset();
 }
 

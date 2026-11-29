@@ -81,7 +81,7 @@ async function saveProfileDetails(event) {
 
     if (error) {
         msg.className = "text-xs font-semibold text-red-600";
-        msg.textContent = "Failed to save profile: " + error.message;
+        msg.textContent = "Unable to save profile changes right now. Please try again.";
     } else {
         msg.className = "text-xs font-semibold text-teal-700";
         msg.textContent = "Profile updated successfully!";

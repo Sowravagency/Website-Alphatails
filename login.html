@@ -176,7 +176,11 @@
             const btn = document.getElementById('authSubmitBtn');
 
             btn.disabled = true;
-            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying credentials...`;
+            btn.innerHTML = isAdminRequested 
+                ? `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Verifying credentials...` 
+                : (mode === 'signup' 
+                    ? `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Creating your account...` 
+                    : `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Signing you in...`);
             msgEl.textContent = '';
 
             try {
@@ -194,7 +198,7 @@
                     // immediately execute signInWithPassword to obtain and persist the JWT session
                     if (!result.data?.session) {
                         msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-                        msgEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Securing session...`;
+                        msgEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Preparing your account...`;
                         
                         const signInRes = await supabaseClient.auth.signInWithPassword({ email, password });
                         if (!signInRes.error && signInRes.data?.session) {
@@ -220,13 +224,13 @@
                 if (isAdminRequested) {
                     if (isAdmin) {
                         msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-                        msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Admin authenticated! Redirecting to Portal...`;
+                        msgEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Admin verified! Redirecting to Portal...`;
                         setTimeout(() => { window.location.href = 'admin.html'; }, 800);
                         return;
                     } else {
                         // User successfully signed in, BUT does not have admin permissions
                         await supabaseClient.auth.signOut();
-                        throw new Error('Access Denied: This account is not authorized as an Administrator.');
+                        throw new Error('Access Denied: This account is not registered as an Administrator.');
                     }
                 }
 
@@ -239,9 +243,14 @@
                 } else {
                     // Customer login / signup
                     msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
-                    msgEl.textContent = mode === 'signup' 
-                        ? 'Account created and verified! Resuming booking...' 
-                        : 'Login successful! Resuming booking...';
+                    const isBookingResume = redirectTarget && redirectTarget.includes('booking.html');
+                    msgEl.innerHTML = mode === 'signup' 
+                        ? (isBookingResume 
+                            ? '<i class="fa-solid fa-circle-check mr-1"></i> Account created! Returning to your booking...' 
+                            : '<i class="fa-solid fa-circle-check mr-1"></i> Account created! Welcome to AlphaTails.') 
+                        : (isBookingResume 
+                            ? '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Returning to your booking...' 
+                            : '<i class="fa-solid fa-circle-check mr-1"></i> Welcome back! Signing you in...');
 
                     let target = redirectTarget && redirectTarget !== 'login.html' ? redirectTarget : 'profile.html';
                     if (target.includes('booking.html') && !target.includes('resumed=')) {
@@ -256,18 +265,27 @@
                     msgEl.innerHTML = `
                         <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-left mt-2 space-y-1.5">
                             <div class="font-bold flex items-center gap-1.5 text-amber-800">
-                                <i class="fa-solid fa-envelope-open-text"></i> Email Confirmation Required
+                                <i class="fa-solid fa-envelope-open-text"></i> Email Verification Needed
                             </div>
                             <p class="text-xs text-amber-700 leading-relaxed">
-                                Supabase has not verified this email address yet. Please check your inbox (and spam folder) for the confirmation link, or confirm it in the Supabase Dashboard / SQL Editor.
+                                Please check your email inbox (and spam folder) for a verification link to activate your account.
                             </p>
                             <button type="button" onclick="resendConfirmation('${email}')" class="text-xs font-bold text-[#0f766e] hover:text-[#0b534d] underline mt-1 inline-flex items-center gap-1">
-                                <i class="fa-solid fa-paper-plane"></i> Resend confirmation email
+                                <i class="fa-solid fa-paper-plane"></i> Resend verification email
                             </button>
                         </div>
                     `;
                 } else {
-                    msgEl.textContent = err.message || 'Authentication failed. Please verify credentials.';
+                    let friendlyError = err.message || 'Unable to sign in. Please verify your credentials.';
+                    const errLower = friendlyError.toLowerCase();
+                    if (errLower.includes('invalid login credentials')) {
+                        friendlyError = 'Incorrect email or password. Please try again.';
+                    } else if (errLower.includes('user already registered')) {
+                        friendlyError = 'An account with this email already exists. Please log in.';
+                    } else if (errLower.includes('password should be at least')) {
+                        friendlyError = 'Password must be at least 6 characters.';
+                    }
+                    msgEl.textContent = friendlyError;
                 }
                 btn.disabled = false;
                 btn.innerHTML = isAdminRequested 
@@ -281,9 +299,9 @@
             try {
                 const { error } = await supabaseClient.auth.resend({ type: 'signup', email });
                 if (error) throw error;
-                alert('Confirmation email has been resent to ' + email + '! Check your inbox and spam folder.');
+                alert('Verification email has been resent to ' + email + '! Please check your inbox and spam folder.');
             } catch (e) {
-                alert('Could not resend confirmation email: ' + e.message);
+                alert('Unable to resend verification email right now. Please try again in a few moments.');
             }
         }
     </script>

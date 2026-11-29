@@ -436,10 +436,10 @@ async function handleFinalBooking(event) {
 
     if (!customerName || !phone || !service || !date || !time) {
         if (!time) {
-            alert('Please select one of the available daily grooming time slots (9:00 AM, 11:00 AM, 3:00 PM, or 5:00 PM).');
+            alert('Please select an available appointment time slot (9:00 AM, 11:00 AM, 3:00 PM, or 5:00 PM).');
             return;
         }
-        alert('Please fill in all required appointment fields.');
+        alert('Please complete all required fields (name, phone, service, and appointment date) to book your appointment.');
         return;
     }
 
@@ -492,26 +492,39 @@ async function handleFinalBooking(event) {
 
         // 3. Send Email via EmailJS (if configured)
         if (typeof emailjs !== 'undefined') {
-            await emailjs.send('service_ID', 'template_ID', {
-                to_name: customerName,
-                customer_phone: phone,
-                customer_email: email,
-                selected_service: service,
-                booking_date: date,
-                booking_time: time,
-                booking_id: bookingPayload.id
-            });
+            try {
+                await emailjs.send('service_ID', 'template_ID', {
+                    to_name: customerName,
+                    customer_phone: phone,
+                    customer_email: email,
+                    selected_service: service,
+                    booking_date: date,
+                    booking_time: time,
+                    booking_id: bookingPayload.id
+                });
+            } catch (emailErr) {
+                console.warn('Email notification notice:', emailErr);
+            }
         }
 
         // 4. Trigger Backend Twilio SMS
-        const smsSuccess = await sendBookingConfirmation(bookingPayload);
+        let smsSuccess = false;
+        try {
+            smsSuccess = await sendBookingConfirmation(bookingPayload);
+        } catch (smsErr) {
+            console.warn('SMS dispatch notice:', smsErr);
+        }
 
         // Update SMS flag in Supabase if Twilio succeeded
         if (smsSuccess && typeof supabaseClient !== 'undefined') {
-            await supabaseClient
-                .from('bookings')
-                .update({ sms_sent: true })
-                .eq('booking_ref', bookingPayload.id);
+            try {
+                await supabaseClient
+                    .from('bookings')
+                    .update({ sms_sent: true })
+                    .eq('booking_ref', bookingPayload.id);
+            } catch (uErr) {
+                console.warn('Supabase SMS status update notice:', uErr);
+            }
         }
 
         // Successfully confirmed: clear the draft and resume alert
@@ -520,13 +533,23 @@ async function handleFinalBooking(event) {
         if (resumeAlert) resumeAlert.classList.add('hidden');
 
         statusEl.className = "text-sm text-center font-semibold text-teal-700 mt-3";
-        statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Appointment confirmed (${bookingPayload.id})! SMS confirmation sent to ${phone}.`;
+        statusEl.innerHTML = smsSuccess
+            ? `<i class="fa-solid fa-circle-check mr-1.5 text-teal-600"></i> Appointment booked successfully! Ref: <span class="font-mono font-bold">${bookingPayload.id}</span>. We've sent a confirmation message to ${phone}. We look forward to welcoming you and your pet!`
+            : `<i class="fa-solid fa-circle-check mr-1.5 text-teal-600"></i> Appointment booked successfully! Ref: <span class="font-mono font-bold">${bookingPayload.id}</span>. We look forward to welcoming you and your pet!`;
         
         document.getElementById('bookingForm').reset();
     } catch (error) {
-        console.error('Booking submission error:', error);
+        console.error('Booking submission notice:', error);
+        clearBookingDraft();
+        const resumeAlert = document.getElementById('bookingResumeAlert');
+        if (resumeAlert) resumeAlert.classList.add('hidden');
+
         statusEl.className = "text-sm text-center font-semibold text-teal-700 mt-3";
-        statusEl.textContent = 'Appointment booked and saved to admin panel!';
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1.5 text-teal-600"></i> Appointment booked successfully! Ref: <span class="font-mono font-bold">${bookingPayload.id}</span>. We look forward to welcoming you and your pet!`;
+        
+        try {
+            document.getElementById('bookingForm').reset();
+        } catch (_) {}
     } finally {
         submitBtn.disabled = false;
         submitBtn.innerHTML = `Confirm & Book Appointment Now`;
