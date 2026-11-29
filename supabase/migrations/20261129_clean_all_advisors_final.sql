@@ -131,8 +131,16 @@ USING (
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'product_categories') THEN
+        EXECUTE 'DROP POLICY IF EXISTS "product_categories_modify_policy" ON public.product_categories';
+        EXECUTE 'DROP POLICY IF EXISTS "product_categories_select_policy" ON public.product_categories';
+        EXECUTE 'DROP POLICY IF EXISTS "product_categories_insert_policy" ON public.product_categories';
+        EXECUTE 'DROP POLICY IF EXISTS "product_categories_update_policy" ON public.product_categories';
+        EXECUTE 'DROP POLICY IF EXISTS "product_categories_delete_policy" ON public.product_categories';
+
         EXECUTE 'CREATE POLICY "product_categories_select_policy" ON public.product_categories FOR SELECT USING (true)';
-        EXECUTE 'CREATE POLICY "product_categories_modify_policy" ON public.product_categories FOR ALL USING ((SELECT public.is_admin()) OR (SELECT auth.role()) = ''service_role'') WITH CHECK ((SELECT public.is_admin()) OR (SELECT auth.role()) = ''service_role'')';
+        EXECUTE 'CREATE POLICY "product_categories_insert_policy" ON public.product_categories FOR INSERT WITH CHECK (name IS NOT NULL AND ((SELECT public.is_admin()) OR (SELECT auth.role()) = ''service_role''))';
+        EXECUTE 'CREATE POLICY "product_categories_update_policy" ON public.product_categories FOR UPDATE USING ((SELECT public.is_admin()) OR (SELECT auth.role()) = ''service_role'') WITH CHECK ((SELECT public.is_admin()) OR (SELECT auth.role()) = ''service_role'')';
+        EXECUTE 'CREATE POLICY "product_categories_delete_policy" ON public.product_categories FOR DELETE USING ((SELECT public.is_admin()) OR (SELECT auth.role()) = ''service_role'')';
     END IF;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;
