@@ -149,11 +149,24 @@ async function loadMyConsultations() {
 // 5. Load Shop Orders
 async function loadMyOrders() {
     const container = document.getElementById('ordersList');
-    const { data, error } = await supabaseClient
+    let { data, error } = await supabaseClient
         .from('shop_orders')
         .select('*')
         .eq('user_id', currentUser.id)
         .order('created_at', { ascending: false });
+
+    // Fallback to orders table if shop_orders is not yet present
+    if (error || !data || data.length === 0) {
+        const fallback = await supabaseClient
+            .from('orders')
+            .select('*')
+            .eq('user_id', currentUser.id)
+            .order('created_at', { ascending: false });
+        if (fallback.data && fallback.data.length > 0) {
+            data = fallback.data;
+            error = null;
+        }
+    }
 
     if (error || !data || data.length === 0) {
         container.innerHTML = `<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">No shop orders yet. <a href="shop.html" class="text-[#0f766e] font-bold underline">Explore AlphaTails Shop</a></div>`;

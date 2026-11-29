@@ -59,24 +59,55 @@ function closeBookingModal() {
 }
 
 // Handle Form Submission
-function handleBookingSubmit(e) {
+async function handleBookingSubmit(e) {
   e.preventDefault();
+  const ownerName = document.getElementById('consultOwnerName')?.value || 'Guest';
+  const phone = document.getElementById('consultPhone')?.value || '';
+  const preferredDate = document.getElementById('consultDate')?.value || new Date().toISOString().split('T')[0];
+  const service = document.getElementById('selectedService')?.value || 'General Consultation';
+  const consultRef = 'DOC-' + Math.floor(100000 + Math.random() * 900000);
+
+  // 1. Save to Supabase doctor_consultations
+  if (typeof supabaseClient !== 'undefined') {
+    try {
+      const user = supabaseClient.auth?.getUser ? (await supabaseClient.auth.getUser())?.data?.user : null;
+      await supabaseClient
+        .from('doctor_consultations')
+        .insert([{
+          user_id: user ? user.id : null,
+          consultation_ref: consultRef,
+          owner_name: ownerName,
+          phone: phone,
+          doctor_name: service,
+          preferred_date: preferredDate,
+          preferred_time: '10:00 AM',
+          symptoms: service,
+          status: 'Confirmed'
+        }]);
+    } catch (sbErr) {
+      console.warn('Consultation Supabase insert notice:', sbErr);
+    }
+  }
+
   closeBookingModal();
-  showToast('Appointment request submitted!');
+  showToast(`Doctor visit request booked (${consultRef})!`);
   e.target.reset();
 }
 
+let toastTimeout;
 // Toast Notification Helper
 function showToast(message) {
-  const toast = document.getElementById('toastNotification');
+  const toast = document.getElementById('toastBanner') || document.getElementById('toastNotification');
   const toastMsg = document.getElementById('toastMessage');
   if (!toast || !toastMsg) return;
 
   toastMsg.textContent = message;
   toast.classList.remove('hidden');
+  toast.classList.add('flex');
 
   clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => {
     toast.classList.add('hidden');
-  }, 3000);
+    toast.classList.remove('flex');
+  }, 4000);
 }

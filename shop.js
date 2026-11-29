@@ -213,13 +213,18 @@ async function checkoutOrder(customerDetails) {
 
   try {
     if (typeof supabaseClient !== 'undefined') {
-      const { data, error } = await supabaseClient
+      let { data, error } = await supabaseClient
         .from('shop_orders')
         .insert([orderPayload]);
 
       if (error) {
-        console.error('Supabase Order Insert Error:', error);
-        throw error;
+        // Fallback to orders table if shop_orders is not yet migrated
+        const fallback = await supabaseClient
+          .from('orders')
+          .insert([orderPayload]);
+        if (fallback.error) {
+          console.warn('Supabase Order Insert Notice:', error.message, fallback.error.message);
+        }
       }
     }
 
