@@ -22,8 +22,7 @@ app.use(helmet({
                 "'self'",
                 "'unsafe-inline'", // Required for existing vanilla JS modules in static HTML pages
                 "https://cdn.jsdelivr.net",
-                "https://cdnjs.cloudflare.com",
-                "https://fonts.googleapis.com"
+                "https://cdnjs.cloudflare.com"
             ],
             styleSrc: [
                 "'self'",
@@ -85,11 +84,15 @@ const ALLOWED_ORIGINS = [
 
 app.use(cors({
     origin: function (origin, callback) {
-        // Allow requests with no origin (e.g. mobile curl/same-origin navigation)
-        if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+        // Allow requests with no origin (e.g. same-origin navigation, non-browser clients)
+        if (!origin) {
             return callback(null, true);
         }
-        return callback(new Error('CORS origin rejected: ' + origin), false);
+        // Exact allowlist match (blocks 'null', subdomains, and evil variations)
+        if (ALLOWED_ORIGINS.includes(origin)) {
+            return callback(null, true);
+        }
+        return callback(null, false);
     },
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'apikey'],
@@ -153,12 +156,15 @@ function csrfOriginGuard(req, res, next) {
 }
 app.use('/api/', csrfOriginGuard);
 
-// 7. Security.txt RFC 9116 Routes
+// 7. Security.txt & Robots.txt Routes
 app.get('/.well-known/security.txt', (req, res) => {
     res.type('text/plain').sendFile(path.join(__dirname, '.well-known', 'security.txt'));
 });
 app.get('/security.txt', (req, res) => {
     res.type('text/plain').sendFile(path.join(__dirname, 'security.txt'));
+});
+app.get('/robots.txt', (req, res) => {
+    res.type('text/plain').sendFile(path.join(__dirname, 'robots.txt'));
 });
 
 // 8. Sensitive Files & Path Traversal Guard (Protect code, .env, .git, SQL, config)

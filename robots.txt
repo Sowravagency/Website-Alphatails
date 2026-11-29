@@ -1,7 +1,4 @@
 User-agent: *
-Disallow: /admin.html
-Disallow: /api/
-Disallow: /supabase/
-Disallow: /profile.html
+Allow: /
 
 Sitemap: https://alphatails.in/sitemap.xml
