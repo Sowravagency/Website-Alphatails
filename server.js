@@ -26,7 +26,6 @@ app.use(helmet({
             defaultSrc: ["'self'"],
             scriptSrc: [
                 "'self'",
-                "'unsafe-inline'", // Required for existing vanilla JS modules in static HTML pages
                 "https://cdn.jsdelivr.net",
                 "https://cdnjs.cloudflare.com"
             ],
