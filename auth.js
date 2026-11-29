@@ -106,6 +106,7 @@ async function requireAdminLogin() {
 /**
  * Customer Gate:
  * Used when booking or accessing the customer profile.
+ * Preserves active form drafts across login/signup redirects.
  */
 async function requireCustomerLogin() {
     const sb = getSupabase();
@@ -114,9 +115,15 @@ async function requireCustomerLogin() {
     const { data: { session } } = await sb.auth.getSession();
 
     if (!session || !session.user) {
-        alert("Please login or create an account to continue.");
+        // Save any active booking draft before redirecting
+        if (typeof window.saveBookingDraft === 'function') {
+            window.saveBookingDraft();
+        }
+
         const currentPage = window.location.pathname.split('/').pop() || 'index.html';
-        window.location.href = `login.html?redirect=${encodeURIComponent(currentPage)}`;
+        const redirectParam = encodeURIComponent(currentPage + (window.location.search || ''));
+        const reasonParam = currentPage.includes('booking') ? '&reason=booking' : '';
+        window.location.href = `login.html?redirect=${redirectParam}${reasonParam}`;
         return null;
     }
 

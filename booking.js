@@ -38,6 +38,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 3. Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
     syncServicePricesFromSupabase();
+
+    // 4. Restore Booking Draft & Pre-fill Authenticated Customer Info
+    restoreBookingDraft();
+    autoFillFromSession();
+    attachBookingDraftListeners();
 });
 
 // Package Database
@@ -365,6 +370,7 @@ function selectPackage(serviceName, price) {
     document.getElementById('step3Text').className = "text-xs font-bold text-[#023047] uppercase tracking-wider";
 
     document.getElementById('appointmentFormSection').scrollIntoView({ behavior: 'smooth' });
+    saveBookingDraft();
 }
 
 // Twilio SMS Backend Dispatch
@@ -401,8 +407,12 @@ async function sendBookingConfirmation(booking) {
 
 async function handleFinalBooking(event) {
     event.preventDefault();
-   const loggedInUser = await requireCustomerLogin();
-   if (!loggedInUser) return; // Stops booking & redirects to login.html
+
+    // Preserve draft immediately before any redirect or network calls
+    saveBookingDraft();
+
+    const loggedInUser = await requireCustomerLogin();
+    if (!loggedInUser) return; // Preserved in draft; redirects smoothly to login.html
 
     const submitBtn = document.getElementById('bookingSubmitBtn');
     const statusEl = document.getElementById('bookingStatus');
@@ -496,6 +506,11 @@ async function handleFinalBooking(event) {
                 .eq('booking_ref', bookingPayload.id);
         }
 
+        // Successfully confirmed: clear the draft and resume alert
+        clearBookingDraft();
+        const resumeAlert = document.getElementById('bookingResumeAlert');
+        if (resumeAlert) resumeAlert.classList.add('hidden');
+
         statusEl.className = "text-sm text-center font-semibold text-teal-700 mt-3";
         statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Appointment confirmed (${bookingPayload.id})! SMS confirmation sent to ${phone}.`;
         
@@ -508,4 +523,199 @@ async function handleFinalBooking(event) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = `Confirm & Book Appointment Now`;
     }
+}
+
+// ==============================================================================
+// APPOINTMENT BOOKING DRAFT & RESUME STATE MANAGER
+// Preserves customer progress across auth/login/signup redirects seamlessly.
+// ==============================================================================
+const BOOKING_DRAFT_KEY = 'alphatails_booking_draft';
+
+function saveBookingDraft() {
+    const service = document.getElementById('finalSelectedService')?.value?.trim() || '';
+    const price = document.getElementById('finalSelectedPrice')?.innerText?.trim() || '';
+    const name = document.getElementById('customerName')?.value?.trim() || '';
+    const phone = document.getElementById('customerPhone')?.value?.trim() || '';
+    const email = document.getElementById('customerEmail')?.value?.trim() || '';
+    const date = document.getElementById('bookingDate')?.value || '';
+    const time = document.getElementById('bookingTime')?.value || '';
+    const petNameEl = document.getElementById('petName');
+    const notesEl = document.getElementById('bookingNotes');
+    const petName = petNameEl ? petNameEl.value.trim() : '';
+    const notes = notesEl ? notesEl.value.trim() : '';
+
+    if (service || name || phone || email || date || time) {
+        const draft = {
+            service,
+            price,
+            name,
+            phone,
+            email,
+            date,
+            time,
+            petName,
+            notes,
+            timestamp: Date.now()
+        };
+        try {
+            sessionStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+            localStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+        } catch (e) {
+            console.warn('Booking draft save notice:', e);
+        }
+    }
+}
+window.saveBookingDraft = saveBookingDraft;
+
+function clearBookingDraft() {
+    try {
+        sessionStorage.removeItem(BOOKING_DRAFT_KEY);
+        localStorage.removeItem(BOOKING_DRAFT_KEY);
+    } catch (e) {}
+}
+
+function restoreBookingDraft() {
+    try {
+        const draftRaw = sessionStorage.getItem(BOOKING_DRAFT_KEY) || localStorage.getItem(BOOKING_DRAFT_KEY);
+        if (!draftRaw) return false;
+
+        const draft = JSON.parse(draftRaw);
+        // Expire draft after 24 hours
+        if (Date.now() - draft.timestamp > 24 * 60 * 60 * 1000) {
+            clearBookingDraft();
+            return false;
+        }
+
+        let hasData = false;
+
+        if (draft.service) {
+            const serviceInput = document.getElementById('finalSelectedService');
+            const priceTag = document.getElementById('finalSelectedPrice');
+            const formSection = document.getElementById('appointmentFormSection');
+            const step3Badge = document.getElementById('step3Badge');
+            const step3Text = document.getElementById('step3Text');
+
+            if (serviceInput) serviceInput.value = draft.service;
+            if (priceTag && draft.price) priceTag.innerText = draft.price;
+
+            if (formSection) formSection.classList.remove('hidden');
+            if (step3Badge) step3Badge.className = "w-8 h-8 mx-auto rounded-full bg-[#0f766e] text-white font-bold flex items-center justify-center text-sm shadow-sm";
+            if (step3Text) step3Text.className = "text-xs font-bold text-[#023047] uppercase tracking-wider";
+            hasData = true;
+        }
+
+        if (draft.name) {
+            const el = document.getElementById('customerName');
+            if (el) { el.value = draft.name; hasData = true; }
+        }
+        if (draft.phone) {
+            const el = document.getElementById('customerPhone');
+            if (el) { el.value = draft.phone; hasData = true; }
+        }
+        if (draft.email) {
+            const el = document.getElementById('customerEmail');
+            if (el) { el.value = draft.email; hasData = true; }
+        }
+        if (draft.date) {
+            const el = document.getElementById('bookingDate');
+            if (el) { el.value = draft.date; hasData = true; }
+        }
+        if (draft.time) {
+            const el = document.getElementById('bookingTime');
+            if (el) { el.value = draft.time; hasData = true; }
+        }
+        if (draft.petName && document.getElementById('petName')) {
+            document.getElementById('petName').value = draft.petName;
+        }
+        if (draft.notes && document.getElementById('bookingNotes')) {
+            document.getElementById('bookingNotes').value = draft.notes;
+        }
+
+        if (hasData) {
+            const urlParams = new URLSearchParams(window.location.search);
+            const isResumed = urlParams.get('resumed') === '1' || sessionStorage.getItem(BOOKING_DRAFT_KEY);
+            const resumeAlert = document.getElementById('bookingResumeAlert');
+
+            if (resumeAlert) {
+                resumeAlert.classList.remove('hidden');
+            }
+
+            if (isResumed && document.getElementById('appointmentFormSection')) {
+                setTimeout(() => {
+                    document.getElementById('appointmentFormSection').scrollIntoView({ behavior: 'smooth' });
+                }, 300);
+            }
+        }
+
+        return hasData;
+    } catch (e) {
+        console.warn('Booking draft restore notice:', e);
+        return false;
+    }
+}
+
+function clearBookingDraftAndReset() {
+    clearBookingDraft();
+    const resumeAlert = document.getElementById('bookingResumeAlert');
+    if (resumeAlert) resumeAlert.classList.add('hidden');
+    const form = document.getElementById('bookingForm');
+    if (form) form.reset();
+    const serviceInput = document.getElementById('finalSelectedService');
+    const priceTag = document.getElementById('finalSelectedPrice');
+    if (serviceInput) serviceInput.value = '';
+    if (priceTag) priceTag.innerText = '₹0/-';
+
+    const formSection = document.getElementById('appointmentFormSection');
+    if (formSection) formSection.classList.add('hidden');
+
+    const step3Badge = document.getElementById('step3Badge');
+    const step3Text = document.getElementById('step3Text');
+    if (step3Badge) step3Badge.className = "w-8 h-8 mx-auto rounded-full bg-slate-100 text-slate-500 font-bold flex items-center justify-center text-sm";
+    if (step3Text) step3Text.className = "text-xs font-bold text-slate-400 uppercase tracking-wider";
+}
+
+async function autoFillFromSession() {
+    const sb = typeof supabaseClient !== 'undefined' ? supabaseClient : null;
+    if (!sb) return;
+    try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session && session.user) {
+            const user = session.user;
+            const nameEl = document.getElementById('customerName');
+            const emailEl = document.getElementById('customerEmail');
+            const phoneEl = document.getElementById('customerPhone');
+
+            if (emailEl && !emailEl.value) {
+                emailEl.value = user.email || '';
+            }
+            if (nameEl && !nameEl.value && user.user_metadata?.full_name) {
+                nameEl.value = user.user_metadata.full_name;
+            }
+
+            // Fetch profile for phone and latest info if available
+            const { data: profile } = await sb
+                .from('customer_profiles')
+                .select('phone, full_name')
+                .eq('id', user.id)
+                .maybeSingle();
+
+            if (profile) {
+                if (nameEl && !nameEl.value && profile.full_name) {
+                    nameEl.value = profile.full_name;
+                }
+                if (phoneEl && !phoneEl.value && profile.phone) {
+                    phoneEl.value = profile.phone;
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('Profile auto-fill notice:', e);
+    }
+}
+
+function attachBookingDraftListeners() {
+    const form = document.getElementById('bookingForm');
+    if (!form) return;
+    form.addEventListener('input', () => saveBookingDraft());
+    form.addEventListener('change', () => saveBookingDraft());
 }

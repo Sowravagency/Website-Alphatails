@@ -38,9 +38,12 @@
         </div>
 
         <!-- Customer Notice Banner (If redirected from booking/shop) -->
-        <div id="customerNoticeBanner" class="hidden mb-6 p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold flex items-center gap-2">
-            <i class="fa-solid fa-circle-info text-teal-600"></i>
-            <span>Please login or sign up to finalize your booking or order.</span>
+        <div id="customerNoticeBanner" class="hidden mb-6 p-4 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold flex items-start gap-3">
+            <i class="fa-solid fa-circle-check text-[#0f766e] text-base mt-0.5 shrink-0"></i>
+            <div>
+                <span id="customerNoticeTitle" class="font-extrabold block text-sm text-teal-950 mb-0.5">Quick Sign In / Sign Up</span>
+                <span id="customerNoticeText">Please sign in or create an account to finalize your booking. We've saved your progress.</span>
+            </div>
         </div>
 
         <!-- Tabs -->
@@ -88,9 +91,17 @@
         let mode = 'login';
         const urlParams = new URLSearchParams(window.location.search);
         const redirectTarget = urlParams.get('redirect') || '';
+        const redirectReason = urlParams.get('reason') || '';
         const isAdminRequested = redirectTarget === 'admin.html' || urlParams.get('notice') === 'admin_required';
 
         document.addEventListener('DOMContentLoaded', () => {
+            // Check for saved booking draft
+            let bookingDraft = null;
+            try {
+                const draftRaw = sessionStorage.getItem('alphatails_booking_draft') || localStorage.getItem('alphatails_booking_draft');
+                if (draftRaw) bookingDraft = JSON.parse(draftRaw);
+            } catch (e) {}
+
             if (isAdminRequested) {
                 // Configure UI specifically for Administrator Login
                 document.getElementById('adminNoticeBanner').classList.remove('hidden');
@@ -100,8 +111,36 @@
                 document.getElementById('authTabsContainer').classList.add('hidden');
                 document.getElementById('adminToggleLink').href = 'login.html';
                 document.getElementById('adminToggleLink').innerHTML = `<i class="fa-solid fa-user"></i> Customer Login`;
-            } else if (redirectTarget) {
-                document.getElementById('customerNoticeBanner').classList.remove('hidden');
+            } else if (redirectTarget || redirectReason) {
+                const noticeBanner = document.getElementById('customerNoticeBanner');
+                const noticeTitle = document.getElementById('customerNoticeTitle');
+                const noticeText = document.getElementById('customerNoticeText');
+                noticeBanner.classList.remove('hidden');
+
+                if (redirectReason === 'booking' || redirectTarget.includes('booking.html')) {
+                    if (noticeTitle) noticeTitle.textContent = 'Appointment Details Saved!';
+                    if (noticeText) {
+                        const serviceName = bookingDraft?.service ? ` for "${bookingDraft.service}"` : '';
+                        noticeText.textContent = `Please sign in or create an account to confirm your appointment${serviceName}. We've preserved your filled details so you can continue immediately.`;
+                    }
+                }
+
+                // Pre-fill email or name if saved in draft
+                if (bookingDraft) {
+                    const emailInput = document.getElementById('authEmail');
+                    const nameInput = document.getElementById('authName');
+                    if (emailInput && !emailInput.value && bookingDraft.email) {
+                        emailInput.value = bookingDraft.email;
+                    }
+                    if (nameInput && !nameInput.value && bookingDraft.name) {
+                        nameInput.value = bookingDraft.name;
+                    }
+                }
+
+                // If user was prompted for signup
+                if (urlParams.get('mode') === 'signup') {
+                    switchTab('signup');
+                }
             }
         });
 
@@ -148,6 +187,25 @@
                         password,
                         options: { data: { full_name: fullName, role: 'customer' } }
                     });
+
+                    if (result.error) throw result.error;
+
+                    // If Supabase did not return a session on signUp (e.g. project email confirmation setting),
+                    // immediately execute signInWithPassword to obtain and persist the JWT session
+                    if (!result.data?.session) {
+                        msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
+                        msgEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Securing session...`;
+                        
+                        const signInRes = await supabaseClient.auth.signInWithPassword({ email, password });
+                        if (!signInRes.error && signInRes.data?.session) {
+                            result = signInRes;
+                        } else if (signInRes.error) {
+                            console.warn("Post-signup sign in attempt:", signInRes.error);
+                            if (signInRes.error.message?.toLowerCase().includes('email not confirmed')) {
+                                throw signInRes.error;
+                            }
+                        }
+                    }
                 } else {
                     result = await supabaseClient.auth.signInWithPassword({ email, password });
                 }
@@ -182,10 +240,13 @@
                     // Customer login / signup
                     msgEl.className = "text-xs text-center font-bold text-teal-700 mt-2";
                     msgEl.textContent = mode === 'signup' 
-                        ? 'Account created! Redirecting...' 
-                        : 'Login successful! Redirecting...';
+                        ? 'Account created and verified! Resuming booking...' 
+                        : 'Login successful! Resuming booking...';
 
-                    const target = redirectTarget && redirectTarget !== 'login.html' ? redirectTarget : 'profile.html';
+                    let target = redirectTarget && redirectTarget !== 'login.html' ? redirectTarget : 'profile.html';
+                    if (target.includes('booking.html') && !target.includes('resumed=')) {
+                        target += (target.includes('?') ? '&' : '?') + 'resumed=1';
+                    }
                     setTimeout(() => { window.location.href = target; }, 800);
                 }
 
