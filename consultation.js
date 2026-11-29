@@ -78,10 +78,12 @@ async function handleBookingSubmit(e) {
           consultation_ref: consultRef,
           owner_name: ownerName,
           phone: phone,
+          pet_name: 'Pet',
           doctor_name: service,
           preferred_date: preferredDate,
           preferred_time: '10:00 AM',
           symptoms: service,
+          fee: 499.00,
           status: 'Confirmed'
         }]);
     } catch (sbErr) {
