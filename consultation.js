@@ -1,3 +1,5 @@
+// consultation.js - Veterinary Consultation Page Logic
+
 document.addEventListener('DOMContentLoaded', () => {
   // 1. Mobile Hamburger Menu Toggle
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
@@ -33,6 +35,52 @@ document.addEventListener('DOMContentLoaded', () => {
   if (cartCountBadge && savedCartCount !== null) {
     cartCountBadge.textContent = savedCartCount;
   }
+
+  // 3. Cart Navigation Button
+  const cartNavBtn = document.getElementById('cartNavBtn');
+  if (cartNavBtn) {
+    cartNavBtn.addEventListener('click', () => {
+      window.location.href = 'shop.html';
+    });
+  }
+
+  // 4. Modal Triggers via Data Attributes
+  document.querySelectorAll('[data-consult-service]').forEach(el => {
+    el.addEventListener('click', () => {
+      const service = el.getAttribute('data-consult-service');
+      const fee = Number(el.getAttribute('data-consult-fee') || 299);
+      openBookingModal(service, fee);
+    });
+  });
+
+  // 5. Close Modal Button & Backdrop
+  const closeBtn = document.getElementById('closeConsultModalBtn');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', closeBookingModal);
+  }
+
+  const modal = document.getElementById('bookingModal');
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeBookingModal();
+    });
+  }
+
+  // 6. Consultation Form Submission
+  const form = document.getElementById('consultationForm');
+  if (form) {
+    form.addEventListener('submit', handleBookingSubmit);
+  }
+
+  // 7. Safe Image Fallbacks
+  document.querySelectorAll('img[data-fallback]').forEach(img => {
+    img.addEventListener('error', () => {
+      if (!img.dataset.fallbackLoaded) {
+        img.dataset.fallbackLoaded = 'true';
+        img.src = img.dataset.fallback;
+      }
+    }, { once: true });
+  });
 });
 
 // Open Appointment Booking Modal

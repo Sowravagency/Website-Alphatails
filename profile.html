@@ -16,11 +16,7 @@
 
     <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script>
-        const supabaseUrl = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
-        const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
-        const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
-    </script>
+    <script src="auth.js"></script>
 
     <style>
         html { scroll-behavior: smooth; overflow-x: hidden; width: 100%; }
@@ -51,7 +47,7 @@
             </nav>
 
             <div class="flex items-center gap-3">
-                <button onclick="logoutCustomer()" class="px-4 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition border border-red-200">
+                <button id="logoutCustomerBtn" class="px-4 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs transition border border-red-200">
                     <i class="fa-solid fa-right-from-bracket mr-1"></i> Logout
                 </button>
             </div>
@@ -84,16 +80,16 @@
 
         <!-- Navigation Tabs -->
         <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-            <button onclick="switchProfileTab('bookings')" id="tabBtn-bookings" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition">
+            <button data-profile-tab="bookings" id="tabBtn-bookings" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition">
                 <i class="fa-solid fa-calendar-check mr-1.5"></i> My Bookings
             </button>
-            <button onclick="switchProfileTab('consultations')" id="tabBtn-consultations" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
+            <button data-profile-tab="consultations" id="tabBtn-consultations" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
                 <i class="fa-solid fa-user-doctor mr-1.5"></i> Consultations
             </button>
-            <button onclick="switchProfileTab('orders')" id="tabBtn-orders" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
+            <button data-profile-tab="orders" id="tabBtn-orders" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
                 <i class="fa-solid fa-bag-shopping mr-1.5"></i> Shop Orders
             </button>
-            <button onclick="switchProfileTab('details')" id="tabBtn-details" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
+            <button data-profile-tab="details" id="tabBtn-details" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
                 <i class="fa-solid fa-user-pen mr-1.5"></i> Edit Profile
             </button>
         </div>
@@ -128,7 +124,7 @@
                 <h2 class="text-lg font-extrabold text-[#023047] mb-1">Personal & Pet Details</h2>
                 <p class="text-xs text-slate-500 mb-6">Save your details for faster checkout and appointment bookings.</p>
 
-                <form id="profileForm" onsubmit="saveProfileDetails(event)" class="space-y-4">
+                <form id="profileForm" class="space-y-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Full Name</label>

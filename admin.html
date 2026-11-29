@@ -37,13 +37,13 @@
             <p>Clinic & Shop Manager</p>
         </div>
         <ul class="nav-links">
-            <li><a href="#" class="active" onclick="switchTab('dashboard-tab', event)"><i class="fa-solid fa-chart-pie"></i> Dashboard</a></li>
-            <li><a href="#" onclick="switchTab('bookings-tab', event)"><i class="fa-solid fa-calendar-check"></i> Appointments</a></li>
-            <li><a href="#" onclick="switchTab('slots-tab', event)"><i class="fa-solid fa-clock"></i> Grooming Slots & Schedule</a></li>
-            <li><a href="#" onclick="switchTab('inventory-tab', event)"><i class="fa-solid fa-boxes-stacked"></i> Products & Stock</a></li>
-            <li><a href="#" onclick="switchTab('services-tab', event)"><i class="fa-solid fa-hand-holding-medical"></i> Service Pricing</a></li>
-            <li><a href="#" onclick="switchTab('orders-tab', event)"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a></li>
-            <li><a href="#" onclick="switchTab('shop-tab', event)"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
+            <li><a href="#" class="active" data-admin-tab="dashboard-tab"><i class="fa-solid fa-chart-pie"></i> Dashboard</a></li>
+            <li><a href="#" data-admin-tab="bookings-tab"><i class="fa-solid fa-calendar-check"></i> Appointments</a></li>
+            <li><a href="#" data-admin-tab="slots-tab"><i class="fa-solid fa-clock"></i> Grooming Slots & Schedule</a></li>
+            <li><a href="#" data-admin-tab="inventory-tab"><i class="fa-solid fa-boxes-stacked"></i> Products & Stock</a></li>
+            <li><a href="#" data-admin-tab="services-tab"><i class="fa-solid fa-hand-holding-medical"></i> Service Pricing</a></li>
+            <li><a href="#" data-admin-tab="orders-tab"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a></li>
+            <li><a href="#" data-admin-tab="shop-tab"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
             <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a href="index.html"><i class="fa-solid fa-house"></i> View Website</a></li>
         </ul>
     </aside>
@@ -60,7 +60,7 @@
                     <span style="font-size: 0.7rem; font-weight: 800; background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 6px; text-transform: uppercase;"><i class="fa-solid fa-shield-halved mr-1"></i> Verified Admin</span>
                 </div>
                 <div class="avatar"><i class="fa-solid fa-user-doctor"></i></div>
-                <button onclick="logoutCustomer()" title="Sign Out from Admin" style="background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; padding: 8px 12px; border-radius: 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.2s;">
+                <button id="adminLogoutBtn" title="Sign Out from Admin" style="background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; padding: 8px 12px; border-radius: 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.2s;">
                     <i class="fa-solid fa-right-from-bracket"></i> <span>Sign Out</span>
                 </button>
             </div>
@@ -99,11 +99,11 @@
                 <p>Manage live bookings made by customers on booking and consultation pages.</p>
             </div>
             <div class="shop-filter-bar" style="margin-bottom: 16px;">
-                <button class="filter-btn active" onclick="filterBookings('all', this)">All Appointments</button>
-                <button class="filter-btn" onclick="filterBookings('grooming', this)">Grooming & Boarding</button>
-                <button class="filter-btn" onclick="filterBookings('doctor', this)">Doctor Visits</button>
-                <button class="filter-btn" onclick="filterBookings('Pending', this)">Pending</button>
-                <button class="filter-btn" onclick="filterBookings('Confirmed', this)">Confirmed</button>
+                <button class="filter-btn active" data-booking-filter="all">All Appointments</button>
+                <button class="filter-btn" data-booking-filter="grooming">Grooming & Boarding</button>
+                <button class="filter-btn" data-booking-filter="doctor">Doctor Visits</button>
+                <button class="filter-btn" data-booking-filter="Pending">Pending</button>
+                <button class="filter-btn" data-booking-filter="Confirmed">Confirmed</button>
             </div>
             <div class="table-container">
                 <table>
@@ -149,13 +149,13 @@
                         <div style="text-align: center; color: var(--text-muted); padding: 12px; font-size: 0.85rem;">Loading slots...</div>
                     </div>
                     <div style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button type="button" onclick="saveGroomingSlotsConfig()" class="btn-primary" style="flex: 1;">
+                        <button type="button" id="saveGroomingSlotsConfigBtn" class="btn-primary" style="flex: 1;">
                             <i class="fa-solid fa-floppy-disk"></i> Save Slot Timings
                         </button>
-                        <button type="button" onclick="addNewSlotRow()" class="btn-secondary" style="font-size: 0.8rem;">
+                        <button type="button" id="addNewSlotRowBtn" class="btn-secondary" style="font-size: 0.8rem;">
                             <i class="fa-solid fa-plus"></i> Add Slot
                         </button>
-                        <button type="button" onclick="resetDefaultSlots()" class="btn-secondary" style="font-size: 0.8rem;" title="Reset to standard 9am, 11am, 3pm, 5pm">
+                        <button type="button" id="resetDefaultSlotsBtn" class="btn-secondary" style="font-size: 0.8rem;" title="Reset to standard 9am, 11am, 3pm, 5pm">
                             Reset Defaults
                         </button>
                     </div>
@@ -168,7 +168,7 @@
                     <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 14px;">
                         Block a specific date or individual time slot due to emergency, staff leave, or clinic closure. Blocked slots will immediately appear unavailable on the customer booking screen.
                     </p>
-                    <form id="block-slot-form" onsubmit="handleBlockSlotSubmit(event)" style="display: flex; flex-direction: column; gap: 12px;">
+                    <form id="block-slot-form" style="display: flex; flex-direction: column; gap: 12px;">
                         <div class="form-group">
                             <label>Select Date to Block *</label>
                             <input type="date" id="block-date-input" required class="form-control" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
@@ -204,9 +204,9 @@
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <label style="font-size: 0.85rem; font-weight: 600;">Date:</label>
-                        <input type="date" id="inspector-date-input" onchange="renderDaySlotInspector(this.value)" style="padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
-                        <button type="button" onclick="setInspectorDateToday()" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Today</button>
-                        <button type="button" onclick="setInspectorDateTomorrow()" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Tomorrow</button>
+                        <input type="date" id="inspector-date-input" style="padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
+                        <button type="button" id="inspectorDateTodayBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Today</button>
+                        <button type="button" id="inspectorDateTomorrowBtn" class="btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">Tomorrow</button>
                     </div>
                 </div>
 
@@ -248,7 +248,7 @@
             <!-- MANUAL PRODUCT ADD FORM -->
             <div class="form-card">
                 <h3>Add New Product to Store</h3>
-                <form id="inventory-form" onsubmit="handleInventorySubmit(event)" style="margin-top: 14px;">
+                <form id="inventory-form" style="margin-top: 14px;">
                     <div class="form-grid">
                         <div class="form-group">
                             <label>Product Name</label>
@@ -308,17 +308,17 @@
                         
                         <!-- Toggle Tabs: Upload vs URL -->
                         <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-                            <button type="button" id="img-tab-upload" onclick="switchImageSource('upload')" style="flex: 1; padding: 8px 14px; font-size: 0.82rem; font-weight: 700; border-radius: 8px; border: 1.5px solid var(--primary); background: #e6f7f5; color: var(--primary-dark); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
+                            <button type="button" id="img-tab-upload" data-img-source="upload" style="flex: 1; padding: 8px 14px; font-size: 0.82rem; font-weight: 700; border-radius: 8px; border: 1.5px solid var(--primary); background: #e6f7f5; color: var(--primary-dark); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
                                 <i class="fa-solid fa-cloud-arrow-up"></i> Upload from Device
                             </button>
-                            <button type="button" id="img-tab-url" onclick="switchImageSource('url')" style="flex: 1; padding: 8px 14px; font-size: 0.82rem; font-weight: 600; border-radius: 8px; border: 1.5px solid var(--border); background: #ffffff; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
+                            <button type="button" id="img-tab-url" data-img-source="url" style="flex: 1; padding: 8px 14px; font-size: 0.82rem; font-weight: 600; border-radius: 8px; border: 1.5px solid var(--border); background: #ffffff; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
                                 <i class="fa-solid fa-link"></i> Or Enter Image URL
                             </button>
                         </div>
 
                         <!-- 1. Device Upload Drop Area -->
-                        <div id="image-upload-panel" style="border: 2px dashed #0d9488; background: #f8fbfb; border-radius: 12px; padding: 22px 16px; text-align: center; cursor: pointer; transition: all 0.2s;" onclick="document.getElementById('prod-image-file').click()">
-                            <input type="file" id="prod-image-file" accept="image/*" style="display: none;" onchange="handleProductFileSelect(event)">
+                        <div id="image-upload-panel" style="border: 2px dashed #0d9488; background: #f8fbfb; border-radius: 12px; padding: 22px 16px; text-align: center; cursor: pointer; transition: all 0.2s;">
+                            <input type="file" id="prod-image-file" accept="image/*" style="display: none;">
                             <div id="upload-placeholder-content">
                                 <div style="width: 48px; height: 48px; margin: 0 auto 10px; border-radius: 50%; background: #e6f7f5; color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 20px;">
                                     <i class="fa-solid fa-cloud-arrow-up"></i>
@@ -330,7 +330,7 @@
 
                         <!-- 2. Web URL Input Area -->
                         <div id="image-url-panel" style="display: none;">
-                            <input type="url" id="prod-image" placeholder="https://images.unsplash.com/photo-..." class="modal-input" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;" oninput="handleUrlImagePreview(this.value)">
+                            <input type="url" id="prod-image" placeholder="https://images.unsplash.com/photo-..." class="modal-input" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;">
                         </div>
 
                         <!-- 3. Unified Live Preview Box -->
@@ -340,7 +340,7 @@
                                 <div id="prod-image-filename" style="font-size: 0.85rem; font-weight: 700; color: var(--text-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Selected Image</div>
                                 <div id="prod-image-meta" style="font-size: 0.75rem; color: #0f766e; font-weight: 600; margin-top: 2px;">Ready to publish</div>
                             </div>
-                            <button type="button" onclick="clearSelectedImage()" style="background: #fee2e2; color: #dc2626; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                            <button type="button" id="clearSelectedImageBtn" style="background: #fee2e2; color: #dc2626; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
                                 <i class="fa-solid fa-trash-can"></i> Remove
                             </button>
                         </div>
@@ -440,13 +440,13 @@
                 <p>Showing products exactly as customer sees them at <a href="shop.html" target="_blank" style="color: white; text-decoration: underline;">shop.html</a>.</p>
             </div>
             <div class="shop-filter-bar">
-                <button class="filter-btn active" onclick="filterShop('all', this)">All Items</button>
-                <button class="filter-btn" onclick="filterShop('dogfood', this)">Dog Food</button>
-                <button class="filter-btn" onclick="filterShop('deworming', this)">Deworming & Meds</button>
-                <button class="filter-btn" onclick="filterShop('Accessories', this)">Accessories</button>
-                <button class="filter-btn" onclick="filterShop('Grooming', this)">Grooming</button>
-                <button class="filter-btn" onclick="filterShop('Toys', this)">Toys</button>
-                <button class="filter-btn" onclick="filterShop('Bedding', this)">Bedding</button>
+                <button class="filter-btn active" data-shop-filter="all">All Items</button>
+                <button class="filter-btn" data-shop-filter="dogfood">Dog Food</button>
+                <button class="filter-btn" data-shop-filter="deworming">Deworming & Meds</button>
+                <button class="filter-btn" data-shop-filter="Accessories">Accessories</button>
+                <button class="filter-btn" data-shop-filter="Grooming">Grooming</button>
+                <button class="filter-btn" data-shop-filter="Toys">Toys</button>
+                <button class="filter-btn" data-shop-filter="Bedding">Bedding</button>
             </div>
             <div class="shop-grid" id="live-shop-grid">
                 <!-- Dynamically rendered products -->
@@ -463,8 +463,8 @@
             <p>Select a new appointment date & time:</p>
             <input type="datetime-local" id="new-postpone-date" class="modal-input" style="margin-bottom: 12px;">
             <div class="modal-buttons">
-                <button type="button" class="btn-confirm" onclick="confirmPostpone()">Confirm Reschedule</button>
-                <button type="button" class="btn-reject" onclick="closePostponeModal()">Cancel</button>
+                <button type="button" class="btn-confirm" id="confirmPostponeBtn">Confirm Reschedule</button>
+                <button type="button" class="btn-reject" id="closePostponeModalBtn">Cancel</button>
             </div>
         </div>
     </div>
@@ -496,21 +496,21 @@
                 <div>
                     <label style="font-size: 0.8rem; font-weight: bold; color: var(--text-dark); display: flex; justify-content: space-between; align-items: center;">
                         <span>Product Image</span>
-                        <button type="button" onclick="document.getElementById('edit-prod-file-input').click()" style="background: #e6f7f5; color: var(--primary-dark); border: 1px solid var(--primary); padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                        <button type="button" id="editProdUploadBtn" style="background: #e6f7f5; color: var(--primary-dark); border: 1px solid var(--primary); padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
                             <i class="fa-solid fa-cloud-arrow-up"></i> Upload from Device
                         </button>
                     </label>
                     <div style="display: flex; gap: 10px; align-items: center; margin-top: 6px;">
                         <img id="edit-prod-thumb" src="" alt="Thumbnail" style="width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; background: #f8fafc; flex-shrink: 0;">
-                        <input type="text" id="edit-prod-image" class="modal-input" placeholder="Image URL or upload from device" style="flex: 1; font-size: 0.82rem;" oninput="document.getElementById('edit-prod-thumb').src = this.value">
+                        <input type="text" id="edit-prod-image" class="modal-input" placeholder="Image URL or upload from device" style="flex: 1; font-size: 0.82rem;">
                     </div>
-                    <input type="file" id="edit-prod-file-input" accept="image/*" style="display: none;" onchange="handleEditFileSelect(event)">
+                    <input type="file" id="edit-prod-file-input" accept="image/*" style="display: none;">
                 </div>
             </div>
 
             <div class="modal-buttons">
-                <button type="button" class="btn-confirm" onclick="saveProductPriceChanges()"><i class="fa-solid fa-check"></i> Save to Supabase</button>
-                <button type="button" class="btn-reject" onclick="closeEditProductModal()">Cancel</button>
+                <button type="button" class="btn-confirm" id="saveProductPriceChangesBtn"><i class="fa-solid fa-check"></i> Save to Supabase</button>
+                <button type="button" class="btn-reject" id="closeEditProductModalBtn">Cancel</button>
             </div>
         </div>
     </div>
@@ -528,19 +528,14 @@
             </div>
 
             <div class="modal-buttons">
-                <button type="button" class="btn-confirm" onclick="saveServicePriceChanges()"><i class="fa-solid fa-check"></i> Update Service Price</button>
-                <button type="button" class="btn-reject" onclick="closeEditServiceModal()">Cancel</button>
+                <button type="button" class="btn-confirm" id="saveServicePriceChangesBtn"><i class="fa-solid fa-check"></i> Update Service Price</button>
+                <button type="button" class="btn-reject" id="closeEditServiceModalBtn">Cancel</button>
             </div>
         </div>
     </div>
 
     <!-- Supabase Connection & Admin Script -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script>
-        const SUPABASE_URL = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
-        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    </script>
     <script src="auth.js"></script>
     <script src="admin.js"></script>
 </body>

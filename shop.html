@@ -175,7 +175,7 @@
     <div class="modal-box">
       <div class="modal-head">
         <h2>Place Order</h2>
-        <button class="close-btn" onclick="closeOrderModal()">&times;</button>
+        <button class="close-btn" id="closeOrderModalBtn">&times;</button>
       </div>
       <p id="modalProductInfo" class="modal-product-info"></p>
       <form id="orderForm">
@@ -189,7 +189,7 @@
         </div>
         <div class="form-group">
           <label>Quantity</label>
-          <input type="number" id="cQty" value="1" min="1" required oninput="updateOrderTotal()" />
+          <input type="number" id="cQty" value="1" min="1" required />
         </div>
         <div class="form-group">
           <label>Delivery Address</label>

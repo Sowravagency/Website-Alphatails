@@ -33,4 +33,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cartCountBadge && savedCartCount !== null) {
         cartCountBadge.textContent = savedCartCount;
     }
+
+    // 3. Cart Navigation Button
+    const cartNavBtn = document.getElementById('cartNavBtn');
+    if (cartNavBtn) {
+        cartNavBtn.addEventListener('click', () => {
+            window.location.href = 'shop.html';
+        });
+    }
+
+    // 4. Secure Image Fallback Handler (No inline onerror)
+    document.querySelectorAll('img[data-fallback]').forEach(img => {
+        img.addEventListener('error', () => {
+            if (!img.dataset.fallbackLoaded) {
+                img.dataset.fallbackLoaded = 'true';
+                img.src = img.dataset.fallback;
+            }
+        }, { once: true });
+    });
 });

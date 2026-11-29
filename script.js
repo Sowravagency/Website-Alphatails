@@ -48,6 +48,16 @@ const homeProducts = [
 
 let cart = JSON.parse(localStorage.getItem('alphatails_cart') || '[]');
 
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   // 1. Mobile Hamburger Menu Toggle
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
@@ -59,15 +69,96 @@ document.addEventListener('DOMContentLoaded', () => {
     mobileMenuBtn.addEventListener('click', () => {
       const isOpen = mobileNav.classList.toggle('open');
       mobileMenuBtn.setAttribute('aria-expanded', isOpen);
-      hamburgerIcon.classList.toggle('hidden', isOpen);
-      closeIcon.classList.toggle('hidden', !isOpen);
+      if (hamburgerIcon) hamburgerIcon.classList.toggle('hidden', isOpen);
+      if (closeIcon) closeIcon.classList.toggle('hidden', !isOpen);
     });
   }
 
-  // 2. Render Homepage Product Preview Grid & Update Cart UI
+  // Close mobile nav on link click
+  document.querySelectorAll('#mobileNav a').forEach(link => {
+    link.addEventListener('click', () => {
+      if (mobileNav && mobileNav.classList.contains('open')) {
+        mobileNav.classList.remove('open');
+        if (mobileMenuBtn) mobileMenuBtn.setAttribute('aria-expanded', 'false');
+        if (hamburgerIcon) hamburgerIcon.classList.remove('hidden');
+        if (closeIcon) closeIcon.classList.add('hidden');
+      }
+    });
+  });
+
+  // 2. Bento Card Navigation Links
+  document.querySelectorAll('[data-href]').forEach(el => {
+    el.addEventListener('click', () => {
+      window.location.href = el.getAttribute('data-href');
+    });
+  });
+
+  // 3. Cart Drawer Toggle Controls
+  const cartNavBtn = document.getElementById('cartNavBtn');
+  const closeCartDrawerBtn = document.getElementById('closeCartDrawerBtn');
+  const cartDrawerBackdrop = document.getElementById('cartDrawerBackdrop');
+  const checkoutCartBtn = document.getElementById('checkoutCartBtn');
+
+  if (cartNavBtn) cartNavBtn.addEventListener('click', toggleCartDrawer);
+  if (closeCartDrawerBtn) closeCartDrawerBtn.addEventListener('click', toggleCartDrawer);
+  if (cartDrawerBackdrop) cartDrawerBackdrop.addEventListener('click', toggleCartDrawer);
+  if (checkoutCartBtn) checkoutCartBtn.addEventListener('click', checkoutCart);
+
+  // 4. Shop Category Filter Tabs
+  document.querySelectorAll('.shop-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      filterProducts(tab.getAttribute('data-cat') || 'all');
+    });
+  });
+
+  // 5. Booking Modal Controls
+  const closeBookingModalBtn = document.getElementById('closeBookingModalBtn');
+  const bookingForm = document.getElementById('bookingForm');
+  if (closeBookingModalBtn) closeBookingModalBtn.addEventListener('click', closeBookingModal);
+  if (bookingForm) bookingForm.addEventListener('submit', submitBookingForm);
+
+  // 6. Delegated Cart Add Buttons
+  const productGrid = document.getElementById('productGrid');
+  if (productGrid) {
+    productGrid.addEventListener('click', e => {
+      const btn = e.target.closest('[data-add-home-cart]');
+      if (btn) {
+        addToCart(btn.getAttribute('data-add-home-cart'));
+      }
+    });
+  }
+
+  // 7. Delegated Cart Qty Buttons in Drawer
+  const cartItemsList = document.getElementById('cartItemsList');
+  if (cartItemsList) {
+    cartItemsList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-change-qty]');
+      if (btn) {
+        const id = btn.getAttribute('data-item-id');
+        const delta = parseInt(btn.getAttribute('data-change-qty'), 10) || 0;
+        changeQty(id, delta);
+      }
+    });
+  }
+
+  // 8. Safe Image Fallbacks
+  setupImageFallbacks();
+
+  // 9. Render Homepage Product Preview Grid & Update Cart UI
   renderHomeProducts('all');
   updateCartUI();
 });
+
+function setupImageFallbacks() {
+  document.querySelectorAll('img[data-fallback]').forEach(img => {
+    img.addEventListener('error', () => {
+      if (!img.dataset.fallbackLoaded) {
+        img.dataset.fallbackLoaded = 'true';
+        img.src = img.getAttribute('data-fallback');
+      }
+    }, { once: true });
+  });
+}
 
 // Render Products in #productGrid
 function renderHomeProducts(filterCat = 'all') {
@@ -78,31 +169,41 @@ function renderHomeProducts(filterCat = 'all') {
     ? homeProducts
     : homeProducts.filter(item => item.category === filterCat);
 
-  grid.innerHTML = filtered.map(product => `
+  grid.innerHTML = filtered.map(product => {
+    const safeName = escapeHtml(product.name);
+    const safeCat = escapeHtml(product.categoryLabel);
+    const safeRating = escapeHtml(product.rating);
+    const safeDiscount = escapeHtml(product.discount);
+    const safeImage = escapeHtml(product.image);
+    const safeId = escapeHtml(product.id);
+    return `
     <div class="product-card">
       <div>
         <div class="product-image-wrap">
-          <img src="${product.image}" alt="${product.name}" onerror="this.src='https://placehold.co/400x300/0f766e/ffffff?text=AlphaTails+Product'">
-          <span class="badge-left">★ ${product.rating}</span>
-          <span class="badge-right">${product.discount}</span>
+          <img src="${safeImage}" alt="${safeName}" data-fallback="https://placehold.co/400x300/0f766e/ffffff?text=AlphaTails+Product">
+          <span class="badge-left">★ ${safeRating}</span>
+          <span class="badge-right">${safeDiscount}</span>
         </div>
         <div class="product-info">
           <div class="product-meta">
-            <span class="product-cat">${product.categoryLabel}</span>
+            <span class="product-cat">${safeCat}</span>
             <span>In Stock</span>
           </div>
-          <h3 class="product-title">${product.name}</h3>
+          <h3 class="product-title">${safeName}</h3>
         </div>
       </div>
       <div class="product-footer">
         <div>
-          <span class="price-current">₹${product.price.toLocaleString('en-IN')}</span>
-          <span class="price-mrp">₹${product.mrp.toLocaleString('en-IN')}</span>
+          <span class="price-current">₹${Number(product.price).toLocaleString('en-IN')}</span>
+          <span class="price-mrp">₹${Number(product.mrp).toLocaleString('en-IN')}</span>
         </div>
-        <button onclick="addToCart('${product.id}')" class="add-cart-btn">+ Add</button>
+        <button data-add-home-cart="${safeId}" class="add-cart-btn">+ Add</button>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
+
+  setupImageFallbacks();
 }
 
 // Category Tab Filter on Homepage
@@ -180,20 +281,27 @@ function updateCartUI() {
   const totalAmount = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   cartTotalPrice.textContent = `₹${totalAmount.toLocaleString('en-IN')}`;
 
-  cartItemsList.innerHTML = cart.map(item => `
+  cartItemsList.innerHTML = cart.map(item => {
+    const safeName = escapeHtml(item.name);
+    const safeImage = escapeHtml(item.image);
+    const safeId = escapeHtml(item.id);
+    const safeQty = parseInt(item.qty, 10) || 1;
+    const safePrice = (Number(item.price) || 0) * safeQty;
+    return `
     <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-100 bg-slate-50/60">
-      <img src="${item.image}" alt="${item.name}" class="w-14 h-14 rounded-xl object-cover shrink-0">
+      <img src="${safeImage}" alt="${safeName}" class="w-14 h-14 rounded-xl object-cover shrink-0">
       <div class="flex-1 min-w-0">
-        <h4 class="text-xs font-bold text-[#023047] truncate">${item.name}</h4>
-        <p class="text-xs font-extrabold text-[#0f766e] mt-0.5">₹${(item.price * item.qty).toLocaleString('en-IN')}</p>
+        <h4 class="text-xs font-bold text-[#023047] truncate">${safeName}</h4>
+        <p class="text-xs font-extrabold text-[#0f766e] mt-0.5">₹${safePrice.toLocaleString('en-IN')}</p>
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="changeQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-bold text-xs">-</button>
-        <span class="text-xs font-bold w-4 text-center">${item.qty}</span>
-        <button onclick="changeQty('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-bold text-xs">+</button>
+        <button type="button" data-change-qty="-1" data-item-id="${safeId}" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-bold text-xs">-</button>
+        <span class="text-xs font-bold w-4 text-center">${safeQty}</span>
+        <button type="button" data-change-qty="1" data-item-id="${safeId}" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-bold text-xs">+</button>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 // Slide-Over Cart Drawer Toggle

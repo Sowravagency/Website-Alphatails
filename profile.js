@@ -29,6 +29,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadMyConsultations(),
         loadMyOrders()
     ]);
+
+    // Attach event listeners for strict CSP compliance (Issue A)
+    const logoutBtn = document.getElementById('logoutCustomerBtn');
+    if (logoutBtn) logoutBtn.addEventListener('click', logoutCustomer);
+
+    document.querySelectorAll('[data-profile-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tab = btn.getAttribute('data-profile-tab');
+            switchProfileTab(tab);
+        });
+    });
+
+    const profileForm = document.getElementById('profileForm');
+    if (profileForm) profileForm.addEventListener('submit', saveProfileDetails);
 });
 
 function switchProfileTab(tabName) {

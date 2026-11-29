@@ -7,11 +7,20 @@
  * - Dynamic Header UI (Login button, Customer Account, Admin Portal Badge)
  */
 
+// Global Supabase client initialization (replaces inline script tags across all pages)
+const SUPABASE_URL = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
+
+if (!window.supabaseClient && typeof window.supabase !== 'undefined' && window.supabase.createClient) {
+    window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window._supabase = window.supabaseClient;
+}
+
 // Helper to grab whichever Supabase client variable your page uses
 function getSupabase() {
-    if (typeof supabaseClient !== 'undefined') return supabaseClient;
-    if (typeof _supabase !== 'undefined') return _supabase;
-    if (typeof window.supabaseClient !== 'undefined') return window.supabaseClient;
+    if (typeof window.supabaseClient !== 'undefined' && window.supabaseClient) return window.supabaseClient;
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
+    if (typeof _supabase !== 'undefined' && _supabase) return _supabase;
     return null;
 }
 

@@ -21,11 +21,6 @@
 
     <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script>
-        const supabaseUrl = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
-        const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
-        const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
-    </script>
 </head>
 <body class="pet-pattern-bg antialiased selection:bg-[#0f766e] selection:text-white text-[#023047]">
 
@@ -74,7 +69,7 @@
             <!-- Right Action Buttons -->
             <div class="header-actions">
                 <!-- Shopping Cart Button -->
-                <button onclick="toggleCartDrawer()" class="cart-btn" aria-label="Shopping Cart">
+                <button id="cartNavBtn" class="cart-btn" aria-label="Shopping Cart">
                     <svg class="cart-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
                     </svg>
@@ -187,7 +182,7 @@
                 <!-- Large Clinic Hero Banner -->
                 <div class="bento-card relative h-72 sm:h-80 rounded-[28px] overflow-hidden shadow-card group">
                     <img src="https://images.unsplash.com/photo-1628009368231-7bb7cfcb0def?auto=format&fit=crop&w=1200&q=80" 
-                         onerror="this.src='https://placehold.co/1000x550/023047/E0F7FA?text=ALPHATAILS+VETERINARY+CLINIC'"
+                         data-fallback="https://placehold.co/1000x550/023047/E0F7FA?text=ALPHATAILS+VETERINARY+CLINIC"
                          alt="Alphatails Veterinary Clinic Doctor Examining Pet" 
                          class="bento-img w-full h-full object-cover transition-transform duration-700">
                     <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent"></div>
@@ -210,9 +205,9 @@
 
                 <!-- 2 Side-by-Side Supporting Bento Cards -->
                 <div class="grid grid-cols-2 gap-4">
-                    <div onclick="window.location.href='booking.html'" class="bento-card relative h-36 sm:h-40 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
+                    <div data-href="booking.html" class="bento-card relative h-36 sm:h-40 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
                         <img src="https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?auto=format&fit=crop&w=600&q=80" 
-                             onerror="this.src='https://placehold.co/600x450/00796B/FFFFFF?text=Hygienic+Grooming'"
+                             data-fallback="https://placehold.co/600x450/00796B/FFFFFF?text=Hygienic+Grooming"
                              alt="Hygienic Dog Grooming" 
                              class="bento-img w-full h-full object-cover transition-transform duration-500">
                         <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div>
@@ -222,9 +217,9 @@
                         </div>
                     </div>
 
-                    <div onclick="window.location.href='shop.html'" class="bento-card relative h-36 sm:h-40 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
+                    <div data-href="shop.html" class="bento-card relative h-36 sm:h-40 rounded-2xl overflow-hidden shadow-card cursor-pointer group">
                         <img src="https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=600&q=80" 
-                             onerror="this.src='https://placehold.co/600x450/023047/E0F7FA?text=Everyday+Pet+Care'"
+                             data-fallback="https://placehold.co/600x450/023047/E0F7FA?text=Everyday+Pet+Care"
                              alt="Authentic Pet Care" 
                              class="bento-img w-full h-full object-cover transition-transform duration-500">
                         <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div>
@@ -410,7 +405,7 @@
                     <div>
                         <div class="relative h-56 rounded-2xl overflow-hidden mb-4 bg-slate-100">
                             <img src="https://res.cloudinary.com/koa1q8pv/image/upload/v1792399788/WhatsApp_Image_2026-10-19_at_7.47.33_AM_2.jpg" 
-                                 onerror="this.src='https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Anudeep'"
+                                 data-fallback="https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Anudeep"
                                  alt="Dr. Anudeep" class="w-full h-full object-cover">
                             <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-[#023047]/90 backdrop-blur-sm text-white text-xs font-bold">
                                 8+ Yrs Exp
@@ -432,7 +427,7 @@
                     <div>
                         <div class="relative h-56 rounded-2xl overflow-hidden mb-4 bg-slate-100">
                             <img src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=600&q=80" 
-                                 onerror="this.src='https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Sneha'"
+                                 data-fallback="https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Sneha"
                                  alt="Dr. Sneha Reddy" class="w-full h-full object-cover">
                             <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-[#023047]/90 backdrop-blur-sm text-white text-xs font-bold">
                                 6+ Yrs Exp
@@ -454,7 +449,7 @@
                     <div>
                         <div class="relative h-56 rounded-2xl overflow-hidden mb-4 bg-slate-100">
                             <img src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80" 
-                                 onerror="this.src='https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Vikram'"
+                                 data-fallback="https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Vikram"
                                  alt="Dr. Vikram Rao" class="w-full h-full object-cover">
                             <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-[#023047]/90 backdrop-blur-sm text-white text-xs font-bold">
                                 10+ Yrs Exp
@@ -476,7 +471,7 @@
                     <div>
                         <div class="relative h-56 rounded-2xl overflow-hidden mb-4 bg-slate-100">
                             <img src="https://images.unsplash.com/photo-1594824813506-69278917e8ff?auto=format&fit=crop&w=600&q=80" 
-                                 onerror="this.src='https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Priyanka'"
+                                 data-fallback="https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Priyanka"
                                  alt="Dr. Priyanka Sharma" class="w-full h-full object-cover">
                             <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-[#023047]/90 backdrop-blur-sm text-white text-xs font-bold">
                                 7+ Yrs Exp
@@ -514,9 +509,9 @@
             </div>
 
             <div class="flex flex-wrap gap-2">
-                <button onclick="filterProducts('all')" data-cat="all" class="shop-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition">All Essentials</button>
-                <button onclick="filterProducts('dogfood')" data-cat="dogfood" class="shop-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#f0fdfa] text-[#023047] border border-[#ccfbf1] hover:bg-[#0f766e]/10 transition">Dog Food (15% Off)</button>
-                <button onclick="filterProducts('deworming')" data-cat="deworming" class="shop-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#f0fdfa] text-[#023047] border border-[#ccfbf1] hover:bg-[#0f766e]/10 transition">Deworming & Tick (10% Off)</button>
+                <button data-cat="all" class="shop-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition">All Essentials</button>
+                <button data-cat="dogfood" class="shop-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#f0fdfa] text-[#023047] border border-[#ccfbf1] hover:bg-[#0f766e]/10 transition">Dog Food (15% Off)</button>
+                <button data-cat="deworming" class="shop-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#f0fdfa] text-[#023047] border border-[#ccfbf1] hover:bg-[#0f766e]/10 transition">Deworming & Tick (10% Off)</button>
                 <a href="shop.html" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#023047] text-white hover:bg-[#0f766e] transition">Open Full Store →</a>
             </div>
         </div>
@@ -580,7 +575,7 @@
     =========================================== -->
     <div id="bookingModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#023047]/60 backdrop-blur-sm p-4">
         <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#ccfbf1] relative">
-            <button onclick="closeBookingModal()" class="absolute top-5 right-5 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-[#023047] flex items-center justify-center font-bold">✕</button>
+            <button id="closeBookingModalBtn" class="absolute top-5 right-5 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-[#023047] flex items-center justify-center font-bold">✕</button>
             <div class="flex items-center gap-2.5 mb-2">
                 <span class="w-8 h-8 rounded-xl bg-[#0f766e] text-white flex items-center justify-center text-sm font-bold">🐾</span>
                 <span class="text-xs font-extrabold uppercase tracking-wider text-[#0f766e]">ALPHATAILS INSTANT BOOKING</span>
@@ -588,7 +583,7 @@
             <h3 class="text-2xl font-extrabold text-[#023047] mb-1">Book Your Pet's Visit</h3>
             <p class="text-xs sm:text-sm text-slate-500 mb-5">Zero waiting time at our clinics & punctual 60-minute doorstep visits.</p>
 
-            <form id="bookingForm" onsubmit="submitBookingForm(event)" class="space-y-4">
+            <form id="bookingForm" class="space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-[#023047] uppercase mb-1">Selected Service</label>
                     <input type="text" id="bookingServiceInput" value="Consultation (50% Off)" class="w-full px-4 py-3 rounded-xl bg-[#f0fdfa] border border-[#0f766e]/30 text-[#023047] font-semibold text-sm focus:outline-none" />
@@ -623,7 +618,7 @@
     <!-- ==========================================
          SLIDE-OVER SHOPPING CART DRAWER
     =========================================== -->
-    <div id="cartDrawerBackdrop" onclick="toggleCartDrawer()" class="fixed inset-0 z-50 hidden bg-[#023047]/50 backdrop-blur-xs"></div>
+    <div id="cartDrawerBackdrop" class="fixed inset-0 z-50 hidden bg-[#023047]/50 backdrop-blur-xs"></div>
     <aside id="cartDrawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col justify-between">
         <div class="p-6 border-b border-slate-100 flex items-center justify-between">
             <div class="flex items-center gap-2.5">
@@ -633,7 +628,7 @@
                     <p class="text-xs text-[#0f766e] font-semibold">Express Same-Day Pet Delivery</p>
                 </div>
             </div>
-            <button onclick="toggleCartDrawer()" class="w-8 h-8 rounded-full bg-slate-100 text-[#023047] font-bold">✕</button>
+            <button id="closeCartDrawerBtn" class="w-8 h-8 rounded-full bg-slate-100 text-[#023047] font-bold">✕</button>
         </div>
 
         <div id="cartItemsList" class="p-6 flex-1 overflow-y-auto space-y-4"></div>
@@ -643,7 +638,7 @@
                 <span>Total Payable</span>
                 <span id="cartTotalPrice">₹0</span>
             </div>
-            <button onclick="checkoutCart()" class="w-full py-3.5 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] text-white font-extrabold text-sm shadow-md transition">
+            <button id="checkoutCartBtn" class="w-full py-3.5 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] text-white font-extrabold text-sm shadow-md transition">
                 Proceed to Instant Checkout →
             </button>
         </div>

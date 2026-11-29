@@ -1,5 +1,12 @@
 let toastTimeout;
 
+// Initialize EmailJS safely
+if (typeof emailjs !== 'undefined') {
+    try {
+        emailjs.init({ publicKey: "_tlvikFq2NM_veQBy" });
+    } catch(e) {}
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     // 1. Mobile Hamburger Menu Toggle
     const mobileMenuBtn = document.getElementById('mobileMenuBtn');
@@ -29,22 +36,63 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // 2. Sync Cart Count Badge from LocalStorage
+    // 2. Sync Cart Count Badge from LocalStorage & Cart navigation
     const cartCountBadge = document.getElementById('cartCount');
     const savedCartCount = localStorage.getItem('alphatails_cart_count');
     if (cartCountBadge && savedCartCount !== null) {
         cartCountBadge.textContent = savedCartCount;
     }
 
-    // 3. Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
+    const cartNavBtn = document.getElementById('cartNavBtn');
+    if (cartNavBtn) {
+        cartNavBtn.addEventListener('click', () => {
+            window.location.href = 'shop.html';
+        });
+    }
+
+    // 3. Category selection listeners via data-category
+    document.querySelectorAll('[data-category]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cat = btn.getAttribute('data-category');
+            selectCategory(cat);
+        });
+    });
+
+    // 4. Clear booking draft button listener
+    const clearDraftBtn = document.getElementById('clearBookingDraftBtn');
+    if (clearDraftBtn) {
+        clearDraftBtn.addEventListener('click', clearBookingDraftAndReset);
+    }
+
+    // 5. Booking form submission listener
+    const bookingForm = document.getElementById('bookingForm');
+    if (bookingForm) {
+        bookingForm.addEventListener('submit', handleFinalBooking);
+    }
+
+    // 6. Set minimum booking date to today & handle date change
+    const dateInput = document.getElementById('bookingDate');
+    if (dateInput) {
+        const today = new Date();
+        const localDate = new Date(
+            today.getTime() - today.getTimezoneOffset() * 60000
+        ).toISOString().split("T")[0];
+        dateInput.min = localDate;
+
+        dateInput.addEventListener('change', (e) => {
+            handleBookingDateChange(e.target.value);
+        });
+    }
+
+    // 7. Hydrate Clinic & Grooming Prices from Supabase (Live Sync from Admin Panel)
     syncServicePricesFromSupabase();
 
-    // 4. Restore Booking Draft & Pre-fill Authenticated Customer Info
+    // 8. Restore Booking Draft & Pre-fill Authenticated Customer Info
     restoreBookingDraft();
     autoFillFromSession();
     attachBookingDraftListeners();
 
-    // 5. Initialize Grooming Slots
+    // 9. Initialize Grooming Slots
     const initialDate = document.getElementById('bookingDate')?.value;
     loadAndRenderGroomingSlots(initialDate || '');
 });
@@ -942,7 +990,7 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
                 </div>
                 <span class="text-[10px] ${isSelected ? 'text-teal-100' : 'text-slate-500'}">Grooming session</span>
             `;
-            slotBtn.onclick = () => selectGroomingSlot(slot.slot_time, slot.slot_label, slotBtn);
+            slotBtn.addEventListener('click', () => selectGroomingSlot(slot.slot_time, slot.slot_label, slotBtn));
 
             // If pre-selected time matches, populate input
             if (isSelected && timeInput) {

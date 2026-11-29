@@ -21,11 +21,6 @@
 
     <!-- Supabase JS SDK -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script>
-        const SUPABASE_URL = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
-        const _supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    </script>
 </head>
 <body class="pet-pattern-bg text-slate-800 antialiased min-h-screen flex flex-col justify-between selection:bg-[#0f766e] selection:text-white w-full">
 
@@ -55,7 +50,7 @@
             <!-- Right Action Buttons -->
             <div class="header-actions">
                 <!-- Shopping Cart Button -->
-                <button type="button" onclick="window.location.href='shop.html'" class="cart-btn" aria-label="Shopping Cart">
+                <button type="button" id="cartNavBtn" class="cart-btn" aria-label="Shopping Cart">
                     <svg class="cart-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
                     </svg>
@@ -161,7 +156,7 @@
             <div class="lg:col-span-6">
                 <div class="relative h-[280px] sm:h-[360px] lg:h-[420px] rounded-3xl overflow-hidden shadow-xl border border-[#ccfbf1]">
                     <img src="https://res.cloudinary.com/koa1q8pv/image/upload/v1795033400/8C0E8B90-3B01-489F-9333-F5A842E08B6F.png" 
-                         onerror="this.src='https://placehold.co/600x450/0f766e/ffffff?text=Alphatails+Veterinary'"
+                         data-fallback="https://placehold.co/600x450/0f766e/ffffff?text=Alphatails+Veterinary"
                          alt="Veterinarian examining dog" 
                          class="w-full h-full object-cover">
                 </div>

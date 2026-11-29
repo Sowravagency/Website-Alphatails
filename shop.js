@@ -3,6 +3,16 @@ let searchQuery = "";
 let sortMode = "featured";
 let cartItems = []; // Stores current cart items for Supabase checkout
 
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 const grid = document.getElementById("productGrid");
 const cartCountEl = document.getElementById("cartCount");
 
@@ -119,29 +129,35 @@ function renderProducts() {
 
   grid.innerHTML = filtered.map(item => {
     const discount = item.mrp > item.price ? Math.round(((item.mrp - item.price) / item.mrp) * 100) : 0;
+    const safeName = escapeHtml(item.name);
+    const safeBadge = escapeHtml(item.badge);
+    const safeCat = escapeHtml(item.category);
+    const safePet = escapeHtml(item.petType);
+    const safeImage = escapeHtml(item.image);
+    const safeId = escapeHtml(item.id);
     return `
       <div class="product-card flex flex-col justify-between bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition">
         <div>
           <div class="product-image-wrap relative bg-slate-100 h-48 overflow-hidden">
-            <img src="${item.image}" alt="${item.name}" class="w-full h-full object-cover">
-            <span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${item.badge}</span>
+            <img src="${safeImage}" alt="${safeName}" class="w-full h-full object-cover">
+            <span class="badge-left absolute top-3 left-3 bg-[#0f766e] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${safeBadge}</span>
             ${discount > 0 ? `<span class="badge-right absolute top-3 right-3 bg-[#D81B60] text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">${discount}% OFF</span>` : ''}
           </div>
           <div class="product-info p-4">
             <div class="product-meta flex justify-between text-xs text-slate-400 font-semibold mb-1">
-              <span class="product-cat text-[#0f766e]">${item.category}</span>
-              <span>For ${item.petType}</span>
+              <span class="product-cat text-[#0f766e]">${safeCat}</span>
+              <span>For ${safePet}</span>
             </div>
-            <h2 class="product-title font-bold text-[#023047] text-sm line-clamp-2">${item.name}</h2>
+            <h2 class="product-title font-bold text-[#023047] text-sm line-clamp-2">${safeName}</h2>
           </div>
         </div>
 
         <div class="product-footer p-4 pt-0 flex items-center justify-between mt-auto">
           <div>
-            <span class="price-current font-extrabold text-[#023047] text-base">₹${item.price}</span>
-            ${item.mrp ? `<span class="price-mrp text-xs text-slate-400 line-through ml-1.5">₹${item.mrp}</span>` : ''}
+            <span class="price-current font-extrabold text-[#023047] text-base">₹${Number(item.price) || 0}</span>
+            ${item.mrp ? `<span class="price-mrp text-xs text-slate-400 line-through ml-1.5">₹${Number(item.mrp) || 0}</span>` : ''}
           </div>
-          <button class="add-cart-btn bg-[#0f766e] hover:bg-[#0b5b54] text-white text-xs font-bold px-3 py-2 rounded-xl transition shadow-sm" onclick="addToCart('${item.id}')">
+          <button class="add-cart-btn bg-[#0f766e] hover:bg-[#0b5b54] text-white text-xs font-bold px-3 py-2 rounded-xl transition shadow-sm" data-add-cart="${safeId}">
             + Add to Cart
           </button>
         </div>
@@ -274,7 +290,48 @@ if (sortSelect) {
   });
 }
 
-// Mobile Menu Toggle Logic
+// Delegated Cart Button Listener
+if (grid) {
+  grid.addEventListener("click", e => {
+    const btn = e.target.closest("[data-add-cart]");
+    if (btn) {
+      const id = btn.getAttribute("data-add-cart");
+      addToCart(id);
+    }
+  });
+}
+
+// Order Modal Helpers & Listeners
+function closeOrderModal() {
+  const modal = document.getElementById("orderModal");
+  if (modal) modal.classList.remove("active");
+}
+
+function updateOrderTotal() {
+  const qtyInput = document.getElementById("cQty");
+  const totalEl = document.getElementById("cTotal");
+  if (qtyInput && totalEl && window.currentOrderProductPrice) {
+    const qty = parseInt(qtyInput.value) || 1;
+    totalEl.textContent = '₹' + (qty * window.currentOrderProductPrice);
+  }
+}
+
+const closeOrderModalBtn = document.getElementById("closeOrderModalBtn");
+if (closeOrderModalBtn) {
+  closeOrderModalBtn.addEventListener("click", closeOrderModal);
+}
+
+const orderModalEl = document.getElementById("orderModal");
+if (orderModalEl) {
+  orderModalEl.addEventListener("click", e => {
+    if (e.target === orderModalEl) closeOrderModal();
+  });
+}
+
+const cQtyInput = document.getElementById("cQty");
+if (cQtyInput) {
+  cQtyInput.addEventListener("input", updateOrderTotal);
+}
 const mobileMenuBtn = document.getElementById("mobileMenuBtn");
 const mobileMenu = document.getElementById("mobileMenu");
 const menuIconOpen = document.getElementById("menuIconOpen");

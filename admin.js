@@ -44,6 +44,9 @@ async function initAdminPortal() {
     // Setup drag-and-drop for product image uploads
     setupImageDragAndDrop();
 
+    // Attach all admin event listeners (Strict CSP compliant, zero inline handlers)
+    attachAdminEventListeners();
+
     await Promise.all([
         loadDashboardStats(),
         loadAppointments(),
@@ -68,6 +71,214 @@ function switchTab(tabId, event) {
         const titleEl = document.getElementById('page-title');
         if (titleEl) titleEl.innerText = event.currentTarget.innerText.trim();
     }
+}
+
+// Attach all static & delegated listeners for Admin Portal (Zero Inline Handlers for Strict CSP)
+function attachAdminEventListeners() {
+    // 1. Sidebar Tab Switching
+    document.querySelectorAll('[data-admin-tab]').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const tabId = link.getAttribute('data-admin-tab');
+            switchTab(tabId, e);
+        });
+    });
+
+    // 2. Admin Logout
+    const adminLogoutBtn = document.getElementById('adminLogoutBtn');
+    if (adminLogoutBtn) adminLogoutBtn.addEventListener('click', logoutCustomer);
+
+    // 3. Appointment Filters
+    document.querySelectorAll('[data-booking-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('#bookings-tab .filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            filterBookings(btn.getAttribute('data-booking-filter'), btn);
+        });
+    });
+
+    // 4. Delegated Actions on Bookings Table
+    const bookingsTableBody = document.getElementById('bookings-table-body');
+    if (bookingsTableBody) {
+        bookingsTableBody.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-appt-action]');
+            if (!btn) return;
+            const action = btn.getAttribute('data-appt-action');
+            const id = btn.getAttribute('data-appt-id');
+            const table = btn.getAttribute('data-appt-table');
+            if (action === 'status') {
+                const status = btn.getAttribute('data-appt-status');
+                updateAppointmentStatus(id, table, status);
+            } else if (action === 'postpone') {
+                openPostponeModal(id, table);
+            }
+        });
+    }
+
+    // 5. Delegated Actions on Inventory Table
+    const inventoryTableBody = document.getElementById('inventory-table-body');
+    if (inventoryTableBody) {
+        inventoryTableBody.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-prod-action]');
+            if (!btn) return;
+            const action = btn.getAttribute('data-prod-action');
+            const id = btn.getAttribute('data-prod-id');
+            if (action === 'edit') {
+                openEditProductModal(id);
+            } else if (action === 'delete') {
+                const name = btn.getAttribute('data-prod-name');
+                deleteProduct(id, name);
+            }
+        });
+    }
+
+    // 6. Delegated Actions on Services Table
+    const servicesTableBody = document.getElementById('services-table-body');
+    if (servicesTableBody) {
+        servicesTableBody.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-srv-action]');
+            if (!btn) return;
+            openEditServiceModal(btn.getAttribute('data-srv-id'));
+        });
+    }
+
+    // 7. Delegated Status Updates on Orders Table
+    const ordersTableBody = document.getElementById('orders-table-body');
+    if (ordersTableBody) {
+        ordersTableBody.addEventListener('change', (e) => {
+            const select = e.target.closest('.order-status-select');
+            if (select && select.value) {
+                updateOrderStatus(select.getAttribute('data-order-id'), select.value);
+            }
+        });
+    }
+
+    // 8. Slot Management Controls
+    const saveSlotsBtn = document.getElementById('saveGroomingSlotsConfigBtn');
+    if (saveSlotsBtn) saveSlotsBtn.addEventListener('click', saveGroomingSlotsConfig);
+
+    const addSlotBtn = document.getElementById('addNewSlotRowBtn');
+    if (addSlotBtn) addSlotBtn.addEventListener('click', addNewSlotRow);
+
+    const resetSlotsBtn = document.getElementById('resetDefaultSlotsBtn');
+    if (resetSlotsBtn) resetSlotsBtn.addEventListener('click', resetDefaultSlots);
+
+    const blockSlotForm = document.getElementById('block-slot-form');
+    if (blockSlotForm) blockSlotForm.addEventListener('submit', handleBlockSlotSubmit);
+
+    const inspectorDateInput = document.getElementById('inspector-date-input');
+    if (inspectorDateInput) inspectorDateInput.addEventListener('change', (e) => renderDaySlotInspector(e.target.value));
+
+    const inspectorTodayBtn = document.getElementById('inspectorDateTodayBtn');
+    if (inspectorTodayBtn) inspectorTodayBtn.addEventListener('click', setInspectorDateToday);
+
+    const inspectorTomorrowBtn = document.getElementById('inspectorDateTomorrowBtn');
+    if (inspectorTomorrowBtn) inspectorTomorrowBtn.addEventListener('click', setInspectorDateTomorrow);
+
+    // 9. Slot rows list dynamic delegation
+    const adminSlotsList = document.getElementById('admin-slots-list');
+    if (adminSlotsList) {
+        adminSlotsList.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-slot-action="remove"]');
+            if (btn) {
+                const idx = parseInt(btn.getAttribute('data-slot-index'), 10);
+                removeSlotRow(idx);
+            }
+        });
+        adminSlotsList.addEventListener('input', (e) => {
+            if (e.target.matches('.slot-time-input')) {
+                const idx = parseInt(e.target.getAttribute('data-slot-index'), 10);
+                handleSlotTimeChange(idx, e.target.value);
+            }
+            handleSlotRowInput();
+        });
+        adminSlotsList.addEventListener('change', () => {
+            handleSlotRowInput();
+        });
+    }
+
+    // 10. Unblock / Quick block actions delegation
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-block-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-block-action');
+        if (action === 'unblock') {
+            const id = btn.getAttribute('data-block-id');
+            const date = btn.getAttribute('data-block-date');
+            const time = btn.getAttribute('data-block-time');
+            unblockSlot(id, date, time);
+        } else if (action === 'quick-block') {
+            const date = btn.getAttribute('data-block-date');
+            const time = btn.getAttribute('data-block-time');
+            quickBlockSlot(date, time);
+        }
+    });
+
+    // 11. Image source tabs & panel
+    document.querySelectorAll('[data-img-source]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            switchImageSource(btn.getAttribute('data-img-source'));
+        });
+    });
+
+    const imgUploadPanel = document.getElementById('image-upload-panel');
+    const prodImageFile = document.getElementById('prod-image-file');
+    if (imgUploadPanel && prodImageFile) {
+        imgUploadPanel.addEventListener('click', () => prodImageFile.click());
+        prodImageFile.addEventListener('change', handleProductFileSelect);
+    }
+
+    const prodImageInput = document.getElementById('prod-image');
+    if (prodImageInput) {
+        prodImageInput.addEventListener('input', (e) => handleUrlImagePreview(e.target.value));
+    }
+
+    const clearImgBtn = document.getElementById('clearSelectedImageBtn');
+    if (clearImgBtn) clearImgBtn.addEventListener('click', clearSelectedImage);
+
+    const inventoryForm = document.getElementById('inventory-form');
+    if (inventoryForm) inventoryForm.addEventListener('submit', handleInventorySubmit);
+
+    // 12. Shop preview filters
+    document.querySelectorAll('[data-shop-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            filterShop(btn.getAttribute('data-shop-filter'), btn);
+        });
+    });
+
+    // 13. Modals
+    const confirmPostponeBtn = document.getElementById('confirmPostponeBtn');
+    if (confirmPostponeBtn) confirmPostponeBtn.addEventListener('click', confirmPostpone);
+
+    const closePostponeModalBtn = document.getElementById('closePostponeModalBtn');
+    if (closePostponeModalBtn) closePostponeModalBtn.addEventListener('click', closePostponeModal);
+
+    const editProdUploadBtn = document.getElementById('editProdUploadBtn');
+    const editProdFileInput = document.getElementById('edit-prod-file-input');
+    const editProdImageInput = document.getElementById('edit-prod-image');
+    const editProdThumb = document.getElementById('edit-prod-thumb');
+
+    if (editProdUploadBtn && editProdFileInput) {
+        editProdUploadBtn.addEventListener('click', () => editProdFileInput.click());
+        editProdFileInput.addEventListener('change', handleEditFileSelect);
+    }
+    if (editProdImageInput && editProdThumb) {
+        editProdImageInput.addEventListener('input', (e) => {
+            editProdThumb.src = e.target.value;
+        });
+    }
+
+    const saveProductPriceBtn = document.getElementById('saveProductPriceChangesBtn');
+    if (saveProductPriceBtn) saveProductPriceBtn.addEventListener('click', saveProductPriceChanges);
+
+    const closeEditProdBtn = document.getElementById('closeEditProductModalBtn');
+    if (closeEditProdBtn) closeEditProdBtn.addEventListener('click', closeEditProductModal);
+
+    const saveServicePriceBtn = document.getElementById('saveServicePriceChangesBtn');
+    if (saveServicePriceBtn) saveServicePriceBtn.addEventListener('click', saveServicePriceChanges);
+
+    const closeEditServiceBtn = document.getElementById('closeEditServiceModalBtn');
+    if (closeEditServiceBtn) closeEditServiceBtn.addEventListener('click', closeEditServiceModal);
 }
 
 // ==============================================================================
@@ -210,9 +421,9 @@ function renderAppointments(filter) {
             <td>${safeDate} ${safeTime}</td>
             <td><span class="badge ${badgeClass}">${safeStatus}</span></td>
             <td>
-                <button class="btn-confirm" onclick="updateAppointmentStatus('${safeId}', '${safeRawTable}', 'Confirmed')" title="Confirm Appointment"><i class="fa-solid fa-check"></i></button>
-                <button class="btn-postpone" onclick="openPostponeModal('${safeId}', '${safeRawTable}')" title="Reschedule Date"><i class="fa-solid fa-calendar-days"></i></button>
-                <button class="btn-reject" onclick="updateAppointmentStatus('${safeId}', '${safeRawTable}', 'Cancelled')" title="Cancel Appointment"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-confirm" data-appt-action="status" data-appt-id="${safeId}" data-appt-table="${safeRawTable}" data-appt-status="Confirmed" title="Confirm Appointment"><i class="fa-solid fa-check"></i></button>
+                <button class="btn-postpone" data-appt-action="postpone" data-appt-id="${safeId}" data-appt-table="${safeRawTable}" title="Reschedule Date"><i class="fa-solid fa-calendar-days"></i></button>
+                <button class="btn-reject" data-appt-action="status" data-appt-id="${safeId}" data-appt-table="${safeRawTable}" data-appt-status="Cancelled" title="Cancel Appointment"><i class="fa-solid fa-xmark"></i></button>
             </td>
         `;
         tbody.appendChild(tr);
@@ -348,10 +559,10 @@ function renderInventoryTable() {
             <td><span style="text-decoration: line-through; color: var(--text-muted);">₹${Number(item.mrp || item.price).toFixed(2)}</span></td>
             <td><span class="badge pending">${item.badge || 'Standard'}</span></td>
             <td>
-                <button class="btn-confirm" onclick="openEditProductModal('${item.id}')" title="Edit Selling Price & Stock" style="padding: 6px 10px; font-size: 0.8rem;">
+                <button class="btn-confirm" data-prod-action="edit" data-prod-id="${item.id}" title="Edit Selling Price & Stock" style="padding: 6px 10px; font-size: 0.8rem;">
                     <i class="fa-solid fa-pen-to-square"></i> Edit Price
                 </button>
-                <button class="btn-delete" onclick="deleteProduct('${item.id}', '${item.name.replace(/'/g, "\\'")}')" title="Delete Product" style="margin-left: 4px;">
+                <button class="btn-delete" data-prod-action="delete" data-prod-id="${item.id}" data-prod-name="${escapeHtml(item.name)}" title="Delete Product" style="margin-left: 4px;">
                     <i class="fa-solid fa-trash"></i>
                 </button>
             </td>
@@ -849,7 +1060,7 @@ function renderServicesTable() {
             <td><strong style="font-size: 1rem; color: #0f766e;">₹${Number(srv.price).toFixed(2)}</strong></td>
             <td><span class="badge ${srv.is_active ? 'confirmed' : 'rejected'}">${srv.is_active ? 'Active' : 'Inactive'}</span></td>
             <td>
-                <button class="btn-confirm" onclick="openEditServiceModal('${srv.id}')" title="Edit Service Price" style="padding: 6px 12px; font-size: 0.8rem;">
+                <button class="btn-confirm" data-srv-action="edit" data-srv-id="${srv.id}" title="Edit Service Price" style="padding: 6px 12px; font-size: 0.8rem;">
                     <i class="fa-solid fa-pen-to-square"></i> Edit Price
                 </button>
             </td>
@@ -968,7 +1179,7 @@ function renderOrdersTable() {
             <td><span class="badge ${o.payment_status === 'Paid' ? 'confirmed' : 'pending'}">${safePayment}</span></td>
             <td><span class="badge ${badgeClass}">${safeStatus}</span></td>
             <td>
-                <select onchange="updateOrderStatus('${safeId}', this.value)" style="font-size: 0.8rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border);">
+                <select data-order-id="${safeId}" class="order-status-select" style="font-size: 0.8rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border);">
                     <option value="">Change Status...</option>
                     <option value="Processing">Processing</option>
                     <option value="Confirmed">Confirmed</option>
@@ -1138,14 +1349,14 @@ function renderSlotsConfigList() {
         row.style.cssText = "display: flex; align-items: center; gap: 8px; background: #f8fafc; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);";
         row.innerHTML = `
             <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); width: 20px;">#${index + 1}</span>
-            <input type="time" class="slot-time-input" value="${slot.slot_time}" style="padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;" onchange="handleSlotTimeChange(${index}, this.value)" oninput="handleSlotRowInput()">
-            <input type="text" class="slot-label-input" value="${slot.slot_label}" placeholder="Label (e.g. 09:00 AM)" style="flex: 1; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;" oninput="handleSlotRowInput()">
+            <input type="time" class="slot-time-input" data-slot-index="${index}" value="${slot.slot_time}" style="padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;">
+            <input type="text" class="slot-label-input" data-slot-index="${index}" value="${slot.slot_label}" placeholder="Label (e.g. 09:00 AM)" style="flex: 1; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;">
             <label style="display: flex; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
-                <input type="checkbox" ${slot.is_active !== false ? 'checked' : ''} onchange="handleSlotRowInput()">
+                <input type="checkbox" class="slot-active-checkbox" data-slot-index="${index}" ${slot.is_active !== false ? 'checked' : ''}>
                 Active
             </label>
             ${activeGroomingSlots.length > 1 ? `
-                <button type="button" onclick="removeSlotRow(${index})" style="background: none; border: none; color: var(--danger); cursor: pointer; padding: 4px;" title="Remove this slot">
+                <button type="button" data-slot-action="remove" data-slot-index="${index}" style="background: none; border: none; color: var(--danger); cursor: pointer; padding: 4px;" title="Remove this slot">
                     <i class="fa-solid fa-trash-can"></i>
                 </button>
             ` : ''}
@@ -1367,7 +1578,7 @@ function renderSlotBlocksTable() {
             <td style="color: #4b5563; font-size: 0.85rem;"><i class="fa-solid fa-triangle-exclamation mr-1 text-amber-500"></i> ${block.reason || 'Emergency / Unavailable'}</td>
             <td style="font-size: 0.8rem; color: var(--text-muted);">${block.created_at ? new Date(block.created_at).toLocaleDateString() : 'Active'}</td>
             <td>
-                <button type="button" onclick="unblockSlot('${block.id}', '${block.block_date}', '${block.slot_time}')" class="btn-secondary" style="padding: 4px 10px; font-size: 0.78rem; color: var(--success); border-color: var(--success); font-weight: 600; cursor: pointer;">
+                <button type="button" data-block-action="unblock" data-block-id="${block.id}" data-block-date="${block.block_date}" data-block-time="${block.slot_time}" class="btn-secondary" style="padding: 4px 10px; font-size: 0.78rem; color: var(--success); border-color: var(--success); font-weight: 600; cursor: pointer;">
                     <i class="fa-solid fa-unlock mr-1"></i> Unblock
                 </button>
             </td>
@@ -1548,7 +1759,7 @@ async function renderDaySlotInspector(dateStr) {
         alertBanner.style.cssText = "grid-column: 1 / -1; background: #fee2e2; border: 1px solid #f87171; color: #991b1b; padding: 12px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center;";
         alertBanner.innerHTML = `
             <span><i class="fa-solid fa-triangle-exclamation mr-2"></i> Entire Day Blocked: ${isAllDayBlocked.reason || 'Emergency / Clinic Closed'}</span>
-            <button type="button" onclick="unblockSlot('${isAllDayBlocked.id}', '${dateStr}', 'ALL')" class="btn-secondary" style="font-size: 0.78rem; background: white; padding: 4px 10px; cursor: pointer;">Unblock Day</button>
+            <button type="button" data-block-action="unblock" data-block-id="${isAllDayBlocked.id}" data-block-date="${dateStr}" data-block-time="ALL" class="btn-secondary" style="font-size: 0.78rem; background: white; padding: 4px 10px; cursor: pointer;">Unblock Day</button>
         `;
         grid.appendChild(alertBanner);
     }
@@ -1576,7 +1787,7 @@ async function renderDaySlotInspector(dateStr) {
                     <p style="font-size: 0.8rem; color: #7f1d1d; margin: 4px 0;"><i class="fa-solid fa-ban mr-1"></i> ${reason}</p>
                 </div>
                 ${block ? `
-                    <button type="button" onclick="unblockSlot('${block.id}', '${dateStr}', '${slot.slot_time}')" class="btn-secondary" style="padding: 6px 10px; font-size: 0.8rem; color: var(--success); border-color: var(--success); cursor: pointer;">
+                    <button type="button" data-block-action="unblock" data-block-id="${block.id}" data-block-date="${dateStr}" data-block-time="${slot.slot_time}" class="btn-secondary" style="padding: 6px 10px; font-size: 0.8rem; color: var(--success); border-color: var(--success); cursor: pointer;">
                         <i class="fa-solid fa-unlock mr-1"></i> Unblock This Slot
                     </button>
                 ` : `<span style="font-size: 0.75rem; color: #991b1b; font-style: italic;">Covered by all-day block</span>`}
@@ -1612,7 +1823,7 @@ async function renderDaySlotInspector(dateStr) {
                     </div>
                     <p style="font-size: 0.8rem; color: #047857;">Ready for customer bookings</p>
                 </div>
-                <button type="button" onclick="quickBlockSlot('${dateStr}', '${slot.slot_time}')" class="btn-danger" style="padding: 6px 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer;">
+                <button type="button" data-block-action="quick-block" data-block-date="${dateStr}" data-block-time="${slot.slot_time}" class="btn-danger" style="padding: 6px 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer;">
                     <i class="fa-solid fa-ban mr-1"></i> Block This Slot
                 </button>
             `;
