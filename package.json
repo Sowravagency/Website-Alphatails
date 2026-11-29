@@ -3,7 +3,17 @@
   "name": "alphatails.in",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "check:agents": "python3 .agents/scripts/validate_kit.py .agents",
+    "check:antigravity": "node .agents/hooks/antigravity-doctor.mjs",
+    "preview": "python3 .agents/scripts/auto_preview.py start"
+  },
   "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
     "twilio": "5.10.0"
   }
 }

@@ -23,13 +23,12 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         const supabaseUrl = "https://xukjlwsidurvtxqouqvd.supabase.co";
-        // IMPORTANT: Ensure this anon key is from the xukjlwsidurvtxqouqvd project in Supabase
-        const supabaseKey = "YOUR_MATCHING_ANON_KEY_HERE";
+        const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh1a2psd3NpZHVydnR4cW91cXZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzODg2MjMsImV4cCI6MjEwODk2NDYyM30.QQXkTVzouEci79c5DRNTLIREfReSmCDhiVQCl8et-us";
         const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
-        const _supabase = supabaseClient; // Alias in case consultation.js uses _supabase
+        const _supabase = supabaseClient;
     </script>
 </head>
-<body class="pet-pattern-bg text-slate-800 antialiased min-h-screen flex flex-col justify-between selection:bg-[#0f766e] selection:text-white">
+<body class="pet-pattern-bg text-slate-800 antialiased min-h-screen flex flex-col justify-between selection:bg-[#0f766e] selection:text-white w-full">
 
     <!-- ==========================================
          UNIVERSAL HEADER (Desktop & Mobile Responsive)
@@ -96,7 +95,7 @@
          DOCTOR CONSULTING HERO BANNER
     =========================================== -->
     <section class="bg-[#E0F7FA]/80 backdrop-blur-[2px] py-14 sm:py-20 border-b border-[#ccfbf1] text-center">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-4">
             <span class="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-white text-[#0f766e] text-xs font-extrabold uppercase shadow-sm border border-[#ccfbf1]">
                 <i class="fa-solid fa-user-doctor"></i> Alphatails Medical Board
             </span>
@@ -112,7 +111,7 @@
     <!-- ==========================================
          MAIN CONTENT AREA
     =========================================== -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 flex-grow w-full space-y-16">
+    <main class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-16 flex-grow w-full space-y-16">
         
         <!-- Senior Veterinarians Showcase -->
         <div>
@@ -127,7 +126,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 <!-- Vet 1 -->
                 <div class="bg-white rounded-3xl p-6 shadow-card border border-[#ccfbf1] flex flex-col justify-between hover:-translate-y-1 transition">
                     <div>
@@ -153,18 +152,18 @@
                     </button>
                 </div>
 
-                <!-- Vet 2 (Hidden) -->
-                <div class="hidden bg-white rounded-3xl p-6 shadow-card border border-[#ccfbf1] flex-col justify-between hover:-translate-y-1 transition">
+                <!-- Vet 2 -->
+                <div class="bg-white rounded-3xl p-6 shadow-card border border-[#ccfbf1] flex flex-col justify-between hover:-translate-y-1 transition">
                     <div>
                         <div class="relative h-64 rounded-2xl overflow-hidden mb-5 bg-slate-100">
-                            <img src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80" 
+                            <img src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=600&q=80" 
                                  onerror="this.src='https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Specialist'"
                                  alt="Dr. Swathi Reddy" class="w-full h-full object-cover">
                             <span class="absolute bottom-3 left-3 px-3 py-1 rounded-lg bg-[#023047]/90 backdrop-blur-sm text-white text-xs font-bold">
                                 6+ Yrs Experience
                             </span>
                             <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-white/95 text-[#0f766e] text-xs font-extrabold shadow-sm">
-                                ★ 4.8
+                                ★ 4.9
                             </span>
                         </div>
                         <h3 class="text-xl font-extrabold text-[#023047]">Dr. Swathi Reddy, MVSc</h3>
@@ -178,18 +177,18 @@
                     </button>
                 </div>
 
-                <!-- Vet 3 (Hidden) -->
-                <div class="hidden bg-white rounded-3xl p-6 shadow-card border border-[#ccfbf1] flex-col justify-between hover:-translate-y-1 transition">
+                <!-- Vet 3 -->
+                <div class="bg-white rounded-3xl p-6 shadow-card border border-[#ccfbf1] flex flex-col justify-between hover:-translate-y-1 transition">
                     <div>
                         <div class="relative h-64 rounded-2xl overflow-hidden mb-5 bg-slate-100">
-                            <img src="https://images.unsplash.com/photo-1594824813572-46e300dbbc80?auto=format&fit=crop&w=600&q=80" 
+                            <img src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80" 
                                  onerror="this.src='https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Surgeon'"
                                  alt="Dr. Rajesh Kumar" class="w-full h-full object-cover">
                             <span class="absolute bottom-3 left-3 px-3 py-1 rounded-lg bg-[#023047]/90 backdrop-blur-sm text-white text-xs font-bold">
                                 10+ Yrs Experience
                             </span>
                             <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-white/95 text-[#0f766e] text-xs font-extrabold shadow-sm">
-                                ★ 5.0
+                                ★ 4.8
                             </span>
                         </div>
                         <h3 class="text-xl font-extrabold text-[#023047]">Dr. Rajesh Kumar, MS, Surgery</h3>
@@ -200,6 +199,31 @@
                     </div>
                     <button onclick="openBookingModal('Consulting - Dr. Rajesh Kumar (Surgery Consultation)', 799)" class="w-full py-3 rounded-xl bg-[#f0fdfa] hover:bg-[#0f766e] text-[#0f766e] hover:text-white font-bold text-xs border border-[#ccfbf1] transition">
                         Book Surgeon (₹799)
+                    </button>
+                </div>
+
+                <!-- Vet 4 -->
+                <div class="bg-white rounded-3xl p-6 shadow-card border border-[#ccfbf1] flex flex-col justify-between hover:-translate-y-1 transition">
+                    <div>
+                        <div class="relative h-64 rounded-2xl overflow-hidden mb-5 bg-slate-100">
+                            <img src="https://images.unsplash.com/photo-1594824813506-69278917e8ff?auto=format&fit=crop&w=600&q=80" 
+                                 onerror="this.src='https://placehold.co/400x400/0f766e/FFFFFF?text=Dr.+Sneha'"
+                                 alt="Dr. Sneha Rao" class="w-full h-full object-cover">
+                            <span class="absolute bottom-3 left-3 px-3 py-1 rounded-lg bg-[#023047]/90 backdrop-blur-sm text-white text-xs font-bold">
+                                7+ Yrs Experience
+                            </span>
+                            <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-white/95 text-[#0f766e] text-xs font-extrabold shadow-sm">
+                                ★ 4.9
+                            </span>
+                        </div>
+                        <h3 class="text-xl font-extrabold text-[#023047]">Dr. Sneha Rao, MVSc</h3>
+                        <p class="text-xs font-bold text-[#0f766e] mb-3">Feline & Preventive Care</p>
+                        <p class="text-xs text-slate-600 leading-relaxed mb-6">
+                            Expert in preventive medicine, cat stress management, kitten pediatric health, and comprehensive wellness screening.
+                        </p>
+                    </div>
+                    <button onclick="openBookingModal('Consulting - Dr. Sneha Rao (Feline & Preventive)', 399)" class="w-full py-3 rounded-xl bg-[#f0fdfa] hover:bg-[#0f766e] text-[#0f766e] hover:text-white font-bold text-xs border border-[#ccfbf1] transition">
+                        Book Specialist (₹399)
                     </button>
                 </div>
             </div>

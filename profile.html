@@ -18,19 +18,20 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         const supabaseUrl = "https://xukjlwsidurvtxqouqvd.supabase.co";
-        const supabaseKey = "YOUR_MATCHING_ANON_KEY_HERE";
+        const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh1a2psd3NpZHVydnR4cW91cXZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzODg2MjMsImV4cCI6MjEwODk2NDYyM30.QQXkTVzouEci79c5DRNTLIREfReSmCDhiVQCl8et-us";
         const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
     </script>
 
     <style>
-        body { font-family: 'Inter', sans-serif; }
+        html { scroll-behavior: smooth; overflow-x: hidden; width: 100%; }
+        body { font-family: 'Inter', sans-serif; overflow-x: hidden; width: 100%; }
     </style>
 </head>
-<body class="bg-slate-50 text-[#023047] antialiased min-h-screen flex flex-col justify-between">
+<body class="bg-slate-50 text-[#023047] antialiased min-h-screen flex flex-col justify-between w-full overflow-x-hidden">
 
     <!-- Header -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50 w-full">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 h-20 flex items-center justify-between">
             <a href="index.html" class="flex items-center gap-2.5">
                 <div class="w-10 h-10 rounded-xl bg-[#0f766e] flex items-center justify-center text-white font-bold text-lg shadow-sm">
                     <i class="fa-solid fa-paw"></i>
@@ -58,7 +59,7 @@
     </header>
 
     <!-- Main Profile Content -->
-    <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-grow w-full space-y-8">
+    <main class="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 flex-grow w-full space-y-8">
 
         <!-- User Greeting Card -->
         <div class="bg-[#023047] text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">

@@ -23,11 +23,11 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         const SUPABASE_URL = "https://xukjlwsidurvtxqouqvd.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh1a2psd3NpZHVydnR4cW91cXZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzODg2MjMsImV4cCI6MjEwODk2NDYyM30.QQXkTVzouEci79c5DRNTLIREfReSmCDhiVQCl8et-us";
         const _supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     </script>
 </head>
-<body class="pet-pattern-bg text-slate-800 antialiased min-h-screen flex flex-col justify-between selection:bg-[#0f766e] selection:text-white">
+<body class="pet-pattern-bg text-slate-800 antialiased min-h-screen flex flex-col justify-between selection:bg-[#0f766e] selection:text-white w-full">
 
     <!-- ==========================================
          UNIVERSAL HEADER
@@ -138,15 +138,19 @@
                     Whether your furry companion needs a routine check-up, a gentle spa day, or a trusted place to stay while you travel, our experienced vets and certified handlers treat every pet with patience, hygiene, and genuine love.
                 </p>
                 
-                <!-- Stats Grid (Hidden for now) -->
-                <div class="hidden grid-cols-2 gap-4 pt-2">
+                <!-- Stats Grid -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-3">
                     <div class="p-4 rounded-2xl bg-white border border-[#ccfbf1] shadow-sm">
                         <h3 class="text-xl sm:text-2xl font-extrabold text-[#0f766e]">24/7</h3>
                         <p class="text-[11px] sm:text-xs font-bold text-slate-500 mt-1">Emergency Readiness</p>
                     </div>
                     <div class="p-4 rounded-2xl bg-white border border-[#ccfbf1] shadow-sm">
-                        <h3 class="text-xl sm:text-2xl font-extrabold text-[#0f766e]">5,000+</h3>
+                        <h3 class="text-xl sm:text-2xl font-extrabold text-[#0f766e]">15,000+</h3>
                         <p class="text-[11px] sm:text-xs font-bold text-slate-500 mt-1">Happy Pets Treated</p>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white border border-[#ccfbf1] shadow-sm">
+                        <h3 class="text-xl sm:text-2xl font-extrabold text-[#0f766e]">100%</h3>
+                        <p class="text-[11px] sm:text-xs font-bold text-slate-500 mt-1">Certified Specialists</p>
                     </div>
                 </div>
             </div>

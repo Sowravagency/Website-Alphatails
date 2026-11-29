@@ -6,6 +6,7 @@ const twilio = require('twilio');
 const app = express();
 app.use(express.json());
 app.use(cors()); // Allows your AlphaTails frontend to communicate with this backend
+app.use(express.static(__dirname)); // Serve frontend static files (HTML, CSS, JS)
 
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;

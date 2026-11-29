@@ -4,9 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shop Pet Accessories | AlphaTails</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="shop-style.css">
 </head>
-<body class="pet-pattern-bg">
+<body class="pet-pattern-bg w-full">
 
   <!-- HEADER (Match with AlphaTails Home Page) -->
   <header class="site-header">
@@ -36,7 +38,7 @@
           </svg>
           <span id="cartCount" class="cart-badge">0</span>
         </button>
-        <a href="contact.html" class="btn-primary header-cta">Book Now</a>
+        <a href="booking.html" class="btn-primary header-cta">Book Now</a>
 
         <!-- Mobile Menu Toggle Button -->
         <button id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Toggle Navigation" aria-expanded="false">
@@ -123,7 +125,7 @@
         <h3>Quick Links</h3>
         <ul>
           <li><a href="index.html">Home</a></li>
-          <li><a href="services.html">Services & Grooming</a></li>
+          <li><a href="booking.html">Grooming & Boarding</a></li>
           <li><a href="shop.html" class="active-footer-link">AlphaTails Shop</a></li>
           <li><a href="about.html">About Us</a></li>
         </ul>
@@ -190,8 +192,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     const SUPABASE_URL = "https://hknuzqtfqpfulsgaqnhh.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ"';
-    const supabaseClient = window.supabase.createClient( "https://hknuzqtfqpfulsgaqnhh.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ");
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ";
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   </script>
 
   <script src="shop.js"></script>

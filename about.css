@@ -16,13 +16,22 @@
   padding: 0;
 }
 
+html {
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+  width: 100%;
+}
+
 body {
   font-family: 'Inter', Arial, Helvetica, sans-serif;
   color: var(--text-dark);
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  width: 100%;
   overflow-x: hidden; /* Prevent horizontal scroll on mobile */
+  margin: 0;
+  padding: 0;
 }
 
 /* Designer Pet Accessories Seamless SVG Pattern Background */
@@ -35,12 +44,48 @@ body {
 /* Centered Container */
 .container,
 .layout-container {
-  max-width: 1200px !important;
+  max-width: 100% !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  padding-left: 1.5rem !important;
-  padding-right: 1.5rem !important;
+  padding-left: 1rem !important;
+  padding-right: 1rem !important;
   width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+@media (min-width: 640px) {
+  .container,
+  .layout-container {
+    padding-left: 1.5rem !important;
+    padding-right: 1.5rem !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .container,
+  .layout-container {
+    max-width: 1280px !important;
+    padding-left: 2rem !important;
+    padding-right: 2rem !important;
+  }
+}
+
+@media (min-width: 1280px) {
+  .container,
+  .layout-container {
+    max-width: 1440px !important;
+    padding-left: 2.5rem !important;
+    padding-right: 2.5rem !important;
+  }
+}
+
+@media (min-width: 1600px) {
+  .container,
+  .layout-container {
+    max-width: 1536px !important;
+    padding-left: 3rem !important;
+    padding-right: 3rem !important;
+  }
 }
 
 /* ==========================================
@@ -54,10 +99,11 @@ body {
   top: 0;
   z-index: 40;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  width: 100%;
 }
 
 .header-inner {
-  height: 76px;
+  height: 80px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -362,9 +408,6 @@ body {
     grid-template-columns: repeat(2, 1fr);
     gap: 28px;
   }
-}
-
-@media (max-width: 768px) {
   .main-nav,
   .header-cta {
     display: none;
