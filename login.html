@@ -191,11 +191,38 @@
 
             } catch (err) {
                 msgEl.className = "text-xs text-center font-bold text-red-600 mt-2";
-                msgEl.textContent = err.message || 'Authentication failed. Please verify credentials.';
+                if (err.message && err.message.toLowerCase().includes('email not confirmed')) {
+                    msgEl.innerHTML = `
+                        <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-left mt-2 space-y-1.5">
+                            <div class="font-bold flex items-center gap-1.5 text-amber-800">
+                                <i class="fa-solid fa-envelope-open-text"></i> Email Confirmation Required
+                            </div>
+                            <p class="text-xs text-amber-700 leading-relaxed">
+                                Supabase has not verified this email address yet. Please check your inbox (and spam folder) for the confirmation link, or confirm it in the Supabase Dashboard / SQL Editor.
+                            </p>
+                            <button type="button" onclick="resendConfirmation('${email}')" class="text-xs font-bold text-[#0f766e] hover:text-[#0b534d] underline mt-1 inline-flex items-center gap-1">
+                                <i class="fa-solid fa-paper-plane"></i> Resend confirmation email
+                            </button>
+                        </div>
+                    `;
+                } else {
+                    msgEl.textContent = err.message || 'Authentication failed. Please verify credentials.';
+                }
                 btn.disabled = false;
                 btn.innerHTML = isAdminRequested 
                     ? `<i class="fa-solid fa-shield-halved mr-1.5"></i> Authenticate as Admin` 
                     : (mode === 'signup' ? 'Create Account' : 'Login to AlphaTails');
+            }
+        }
+
+        async function resendConfirmation(email) {
+            if (!email) return;
+            try {
+                const { error } = await supabaseClient.auth.resend({ type: 'signup', email });
+                if (error) throw error;
+                alert('Confirmation email has been resent to ' + email + '! Check your inbox and spam folder.');
+            } catch (e) {
+                alert('Could not resend confirmation email: ' + e.message);
             }
         }
     </script>
