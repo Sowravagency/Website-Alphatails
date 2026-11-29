@@ -777,9 +777,19 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         </div>
     `;
 
-    // 1. Fetch active slots from Supabase or LocalStorage
+    // 1. Fetch active slots from LocalStorage FIRST (captures live admin edits), fallback to Supabase
     let slots = null;
-    if (typeof supabaseClient !== 'undefined') {
+    const local = localStorage.getItem('alphatails_grooming_slots');
+    if (local) {
+        try { 
+            const parsed = JSON.parse(local); 
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                slots = parsed.filter(s => s.is_active !== false);
+            }
+        } catch (e) {}
+    }
+
+    if (!slots && typeof supabaseClient !== 'undefined') {
         try {
             const { data } = await supabaseClient
                 .from('grooming_slots')
@@ -792,16 +802,6 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
         }
     }
 
-    if (!slots) {
-        const local = localStorage.getItem('alphatails_grooming_slots');
-        if (local) {
-            try { 
-                const parsed = JSON.parse(local); 
-                slots = parsed.filter(s => s.is_active !== false);
-            } catch (e) {}
-        }
-    }
-
     if (!slots || slots.length === 0) {
         slots = [...CLIENT_DEFAULT_GROOMING_SLOTS];
     }
@@ -809,20 +809,25 @@ async function loadAndRenderGroomingSlots(dateStr, preSelectedTime = '') {
 
     // 2. Fetch slot blocks (emergency closures / admin blocks) for dateStr
     let dateBlocks = [];
+    const localBlocks = JSON.parse(localStorage.getItem('alphatails_slot_blocks') || '[]');
+    dateBlocks = localBlocks.filter(b => b.block_date === dateStr);
+
     if (typeof supabaseClient !== 'undefined') {
         try {
             const { data } = await supabaseClient
                 .from('slot_blocks')
                 .select('*')
                 .eq('block_date', dateStr);
-            if (data) dateBlocks = data;
+            if (data && data.length > 0) {
+                data.forEach(db => {
+                    if (!dateBlocks.some(lb => lb.id === db.id || (lb.block_date === db.block_date && lb.slot_time === db.slot_time))) {
+                        dateBlocks.push(db);
+                    }
+                });
+            }
         } catch (e) {
             console.warn('Slot blocks fetch warning:', e);
         }
-    }
-    if (dateBlocks.length === 0) {
-        const localBlocks = JSON.parse(localStorage.getItem('alphatails_slot_blocks') || '[]');
-        dateBlocks = localBlocks.filter(b => b.block_date === dateStr);
     }
 
     // 3. Fetch existing bookings for dateStr

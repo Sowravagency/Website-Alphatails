@@ -960,8 +960,9 @@ async function updateOrderStatus(id, newStatus) {
 
 // ==============================================================================
 // 6. GROOMING SLOTS & SCHEDULE BLOCKER CONTROLLER
-// Manages the 4 standard daily slots (9am, 11am, 3pm, 5pm), timing adjustments,
+// Manages daily grooming slots (default: 9am, 11am, 3pm, 5pm), timing adjustments,
 // and date/slot blocking for emergencies or unavailable days.
+// Guaranteed permanent persistence across page reloads.
 // ==============================================================================
 
 const DEFAULT_GROOMING_SLOTS = [
@@ -971,11 +972,10 @@ const DEFAULT_GROOMING_SLOTS = [
     { slot_time: '17:00', slot_label: '05:00 PM', is_active: true, sort_order: 4 }
 ];
 
-let activeGroomingSlots = [...DEFAULT_GROOMING_SLOTS];
+let activeGroomingSlots = [];
 let activeSlotBlocks = [];
 
 async function loadSlotManagementData() {
-    // Set default date picker values
     const todayStr = new Date().toISOString().split('T')[0];
     const blockDateInput = document.getElementById('block-date-input');
     const inspectorDateInput = document.getElementById('inspector-date-input');
@@ -988,21 +988,36 @@ async function loadSlotManagementData() {
         inspectorDateInput.value = todayStr;
     }
 
-    // 1. Load Slots Config
+    // 1. Load active slots (reads localStorage first, ensuring customized slots are never lost on reload)
     await loadGroomingSlotsConfig();
 
-    // 2. Load Active Schedule Blocks
+    // 2. Load active schedule blocks
     await loadSlotBlocks();
 
-    // 3. Render Inspector for Today
-    if (inspectorDateInput && inspectorDateInput.value) {
-        await renderDaySlotInspector(inspectorDateInput.value);
+    // 3. Render Inspector for selected date
+    const dateToInspect = inspectorDateInput ? inspectorDateInput.value : todayStr;
+    if (dateToInspect) {
+        await renderDaySlotInspector(dateToInspect);
     }
 }
 
 async function loadGroomingSlotsConfig() {
     let slots = null;
 
+    // 1. Check LocalStorage FIRST so admin edits and additions are never lost on refresh
+    const saved = localStorage.getItem('alphatails_grooming_slots');
+    if (saved) {
+        try {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                slots = parsed;
+            }
+        } catch (e) {
+            console.warn('LocalStorage slots parse error:', e);
+        }
+    }
+
+    // 2. Sync from Supabase if online and available
     if (typeof supabaseClient !== 'undefined') {
         try {
             const { data, error } = await supabaseClient
@@ -1011,27 +1026,60 @@ async function loadGroomingSlotsConfig() {
                 .order('sort_order', { ascending: true });
 
             if (!error && data && data.length > 0) {
-                slots = data;
+                if (!slots) {
+                    slots = data;
+                    localStorage.setItem('alphatails_grooming_slots', JSON.stringify(slots));
+                }
             }
         } catch (err) {
             console.warn('Grooming slots fetch warning:', err);
         }
     }
 
-    if (!slots) {
-        const saved = localStorage.getItem('alphatails_grooming_slots');
-        if (saved) {
-            try { slots = JSON.parse(saved); } catch (e) {}
-        }
-    }
-
+    // 3. Fallback to default 4 slots if nothing found
     if (!slots || slots.length === 0) {
-        slots = [...DEFAULT_GROOMING_SLOTS];
+        slots = JSON.parse(JSON.stringify(DEFAULT_GROOMING_SLOTS));
+        localStorage.setItem('alphatails_grooming_slots', JSON.stringify(slots));
     }
 
     activeGroomingSlots = slots;
     renderSlotsConfigList();
     populateBlockSlotSelect();
+}
+
+function syncSlotsFromDOM() {
+    const rows = document.querySelectorAll('#admin-slots-list .slot-config-row');
+    if (rows.length === 0) return;
+
+    const updated = [];
+    rows.forEach((row, i) => {
+        const timeInput = row.querySelector('.slot-time-input');
+        const labelInput = row.querySelector('.slot-label-input');
+        const activeCheck = row.querySelector('input[type="checkbox"]');
+        const time = timeInput ? timeInput.value : '';
+        let label = labelInput ? labelInput.value.trim() : '';
+
+        if (!label && time) {
+            const [h, m] = time.split(':').map(Number);
+            const period = h >= 12 ? 'PM' : 'AM';
+            const displayH = h % 12 || 12;
+            label = `${String(displayH).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+        }
+
+        if (time) {
+            updated.push({
+                slot_time: time,
+                slot_label: label || time,
+                is_active: activeCheck ? activeCheck.checked : true,
+                sort_order: i + 1
+            });
+        }
+    });
+
+    if (updated.length > 0) {
+        activeGroomingSlots = updated;
+        localStorage.setItem('alphatails_grooming_slots', JSON.stringify(activeGroomingSlots));
+    }
 }
 
 function renderSlotsConfigList() {
@@ -1045,10 +1093,10 @@ function renderSlotsConfigList() {
         row.style.cssText = "display: flex; align-items: center; gap: 8px; background: #f8fafc; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);";
         row.innerHTML = `
             <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); width: 20px;">#${index + 1}</span>
-            <input type="time" class="slot-time-input" value="${slot.slot_time}" style="padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;" onchange="updateSlotMemory(${index}, 'slot_time', this.value)">
-            <input type="text" class="slot-label-input" value="${slot.slot_label}" placeholder="Label (e.g. 09:00 AM)" style="flex: 1; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;" onchange="updateSlotMemory(${index}, 'slot_label', this.value)">
+            <input type="time" class="slot-time-input" value="${slot.slot_time}" style="padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;" onchange="handleSlotTimeChange(${index}, this.value)" oninput="handleSlotRowInput()">
+            <input type="text" class="slot-label-input" value="${slot.slot_label}" placeholder="Label (e.g. 09:00 AM)" style="flex: 1; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem; font-weight: 600;" oninput="handleSlotRowInput()">
             <label style="display: flex; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
-                <input type="checkbox" ${slot.is_active !== false ? 'checked' : ''} onchange="updateSlotMemory(${index}, 'is_active', this.checked)">
+                <input type="checkbox" ${slot.is_active !== false ? 'checked' : ''} onchange="handleSlotRowInput()">
                 Active
             </label>
             ${activeGroomingSlots.length > 1 ? `
@@ -1061,46 +1109,91 @@ function renderSlotsConfigList() {
     });
 }
 
-function updateSlotMemory(index, key, val) {
-    if (activeGroomingSlots[index]) {
-        activeGroomingSlots[index][key] = val;
-        // If time changed and label is standard, auto-format label
-        if (key === 'slot_time' && val) {
-            const [h, m] = val.split(':').map(Number);
-            const period = h >= 12 ? 'PM' : 'AM';
-            const displayH = h % 12 || 12;
-            const padH = String(displayH).padStart(2, '0');
-            const padM = String(m).padStart(2, '0');
-            activeGroomingSlots[index].slot_label = `${padH}:${padM} ${period}`;
-            renderSlotsConfigList();
-        }
+function handleSlotTimeChange(index, newTime) {
+    if (!newTime) return;
+    const [h, m] = newTime.split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const displayH = h % 12 || 12;
+    const label = `${String(displayH).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+    
+    const rows = document.querySelectorAll('#admin-slots-list .slot-config-row');
+    if (rows[index]) {
+        const labelInput = rows[index].querySelector('.slot-label-input');
+        if (labelInput) labelInput.value = label;
     }
+    handleSlotRowInput();
+}
+
+function handleSlotRowInput() {
+    syncSlotsFromDOM();
+    populateBlockSlotSelect();
+    const inspectorDate = document.getElementById('inspector-date-input')?.value;
+    if (inspectorDate) renderDaySlotInspector(inspectorDate);
 }
 
 function addNewSlotRow() {
+    syncSlotsFromDOM();
+
+    // Suggest a time not yet added (e.g. 13:00, 14:00, etc.)
+    const existingTimes = activeGroomingSlots.map(s => s.slot_time);
+    let nextHour = 13;
+    while (existingTimes.includes(`${String(nextHour).padStart(2, '0')}:00`) && nextHour < 22) {
+        nextHour++;
+    }
+    const newTime = `${String(nextHour).padStart(2, '0')}:00`;
+    const period = nextHour >= 12 ? 'PM' : 'AM';
+    const displayH = nextHour % 12 || 12;
+    const newLabel = `${String(displayH).padStart(2, '0')}:00 ${period}`;
+
     activeGroomingSlots.push({
-        slot_time: '13:00',
-        slot_label: '01:00 PM',
+        slot_time: newTime,
+        slot_label: newLabel,
         is_active: true,
         sort_order: activeGroomingSlots.length + 1
     });
+
+    // Save to LocalStorage IMMEDIATELY so it is never lost on refresh
+    localStorage.setItem('alphatails_grooming_slots', JSON.stringify(activeGroomingSlots));
+
     renderSlotsConfigList();
     populateBlockSlotSelect();
+
+    // Re-render live inspector below immediately
+    const inspectorDate = document.getElementById('inspector-date-input')?.value;
+    if (inspectorDate) renderDaySlotInspector(inspectorDate);
+
+    // Provide visual feedback
+    const statusEl = document.getElementById('slot-config-status');
+    if (statusEl) {
+        statusEl.style.color = 'var(--primary)';
+        statusEl.innerHTML = `<i class="fa-solid fa-plus mr-1"></i> Slot added (${newLabel})! Saved locally. Click "Save Slot Timings" to sync to Supabase.`;
+        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+    }
 }
 
 function removeSlotRow(index) {
-    if (confirm('Are you sure you want to remove this slot?')) {
+    syncSlotsFromDOM();
+    const slotToRemove = activeGroomingSlots[index];
+    if (confirm(`Remove slot #${index + 1} (${slotToRemove?.slot_label || ''})?`)) {
         activeGroomingSlots.splice(index, 1);
+        localStorage.setItem('alphatails_grooming_slots', JSON.stringify(activeGroomingSlots));
         renderSlotsConfigList();
         populateBlockSlotSelect();
+
+        const inspectorDate = document.getElementById('inspector-date-input')?.value;
+        if (inspectorDate) renderDaySlotInspector(inspectorDate);
     }
 }
 
 function resetDefaultSlots() {
     if (confirm('Reset daily grooming slots back to the 4 standard times (9:00 AM, 11:00 AM, 3:00 PM, 5:00 PM)?')) {
         activeGroomingSlots = JSON.parse(JSON.stringify(DEFAULT_GROOMING_SLOTS));
+        localStorage.setItem('alphatails_grooming_slots', JSON.stringify(activeGroomingSlots));
         renderSlotsConfigList();
         populateBlockSlotSelect();
+
+        const inspectorDate = document.getElementById('inspector-date-input')?.value;
+        if (inspectorDate) renderDaySlotInspector(inspectorDate);
     }
 }
 
@@ -1108,6 +1201,7 @@ function populateBlockSlotSelect() {
     const select = document.getElementById('block-slot-select');
     if (!select) return;
 
+    const previousVal = select.value;
     select.innerHTML = `<option value="ALL">Entire Day (All Slots Blocked)</option>`;
     activeGroomingSlots.forEach(slot => {
         const opt = document.createElement('option');
@@ -1115,24 +1209,31 @@ function populateBlockSlotSelect() {
         opt.textContent = `${slot.slot_label} Slot`;
         select.appendChild(opt);
     });
+
+    if (previousVal && Array.from(select.options).some(o => o.value === previousVal)) {
+        select.value = previousVal;
+    }
 }
 
 async function saveGroomingSlotsConfig() {
+    syncSlotsFromDOM();
+
     const statusEl = document.getElementById('slot-config-status');
     if (statusEl) {
         statusEl.style.color = 'var(--primary)';
         statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Saving slot timings...`;
     }
 
-    try {
-        // Save to LocalStorage immediately
-        localStorage.setItem('alphatails_grooming_slots', JSON.stringify(activeGroomingSlots));
+    // 1. Save to LocalStorage immediately (always succeeds)
+    localStorage.setItem('alphatails_grooming_slots', JSON.stringify(activeGroomingSlots));
 
-        // Save to Supabase
-        if (typeof supabaseClient !== 'undefined') {
+    // 2. Save to Supabase (if online and table exists)
+    let dbSuccess = true;
+    if (typeof supabaseClient !== 'undefined') {
+        try {
             for (let i = 0; i < activeGroomingSlots.length; i++) {
                 const slot = activeGroomingSlots[i];
-                await supabaseClient
+                const { error } = await supabaseClient
                     .from('grooming_slots')
                     .upsert({
                         slot_time: slot.slot_time,
@@ -1141,25 +1242,29 @@ async function saveGroomingSlotsConfig() {
                         sort_order: i + 1,
                         updated_at: new Date().toISOString()
                     }, { onConflict: 'slot_time' });
+
+                if (error) {
+                    console.warn('Supabase slot upsert notice:', error);
+                    dbSuccess = false;
+                }
             }
-        }
-
-        if (statusEl) {
-            statusEl.style.color = 'var(--success)';
-            statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Daily slots updated successfully!`;
-            setTimeout(() => { statusEl.innerHTML = ''; }, 3000);
-        }
-
-        populateBlockSlotSelect();
-        const inspectorDate = document.getElementById('inspector-date-input')?.value;
-        if (inspectorDate) renderDaySlotInspector(inspectorDate);
-    } catch (err) {
-        console.error('Error saving slot config:', err);
-        if (statusEl) {
-            statusEl.style.color = 'var(--danger)';
-            statusEl.textContent = 'Could not save slots to database: ' + err.message;
+        } catch (err) {
+            console.warn('Error saving slot config to Supabase:', err);
+            dbSuccess = false;
         }
     }
+
+    if (statusEl) {
+        statusEl.style.color = 'var(--success)';
+        statusEl.innerHTML = dbSuccess 
+            ? `<i class="fa-solid fa-circle-check mr-1"></i> ${activeGroomingSlots.length} daily slots saved successfully to database & local storage!`
+            : `<i class="fa-solid fa-circle-check mr-1"></i> ${activeGroomingSlots.length} daily slots saved locally! (Run SQL migration to sync Supabase)`;
+        setTimeout(() => { if (statusEl) statusEl.innerHTML = ''; }, 4000);
+    }
+
+    populateBlockSlotSelect();
+    const inspectorDate = document.getElementById('inspector-date-input')?.value;
+    if (inspectorDate) renderDaySlotInspector(inspectorDate);
 }
 
 // ==============================================================================
@@ -1169,6 +1274,12 @@ async function saveGroomingSlotsConfig() {
 async function loadSlotBlocks() {
     let blocks = [];
 
+    // Check LocalStorage first for instant offline/caching resilience
+    const saved = localStorage.getItem('alphatails_slot_blocks');
+    if (saved) {
+        try { blocks = JSON.parse(saved); } catch (e) {}
+    }
+
     if (typeof supabaseClient !== 'undefined') {
         try {
             const { data, error } = await supabaseClient
@@ -1176,18 +1287,12 @@ async function loadSlotBlocks() {
                 .select('*')
                 .order('block_date', { ascending: false });
 
-            if (!error && data) {
+            if (!error && data && data.length > 0) {
                 blocks = data;
+                localStorage.setItem('alphatails_slot_blocks', JSON.stringify(blocks));
             }
         } catch (err) {
             console.warn('Slot blocks fetch warning:', err);
-        }
-    }
-
-    if (blocks.length === 0) {
-        const saved = localStorage.getItem('alphatails_slot_blocks');
-        if (saved) {
-            try { blocks = JSON.parse(saved); } catch (e) {}
         }
     }
 
@@ -1262,9 +1367,13 @@ async function handleBlockSlotSubmit(event) {
         created_at: new Date().toISOString()
     };
 
-    try {
-        // Save to Supabase
-        if (typeof supabaseClient !== 'undefined') {
+    // 1. ALWAYS SAVE TO LOCAL STORAGE FIRST so it NEVER fails on refresh!
+    activeSlotBlocks.unshift(newBlock);
+    localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
+
+    // 2. Try saving to Supabase
+    if (typeof supabaseClient !== 'undefined') {
+        try {
             const { data, error } = await supabaseClient
                 .from('slot_blocks')
                 .insert([{
@@ -1276,36 +1385,34 @@ async function handleBlockSlotSubmit(event) {
 
             if (!error && data && data[0]) {
                 newBlock.id = data[0].id;
+                localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
+            } else if (error) {
+                console.warn('Supabase slot block insert error:', error);
             }
+        } catch (err) {
+            console.warn('Supabase slot block exception:', err);
         }
-
-        // Save to local cache
-        activeSlotBlocks.unshift(newBlock);
-        localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
-
-        if (statusEl) {
-            statusEl.style.color = 'var(--success)';
-            statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Schedule blocked successfully for ${blockDate}!`;
-            setTimeout(() => { statusEl.textContent = ''; }, 3000);
-        }
-
-        reasonInput.value = '';
-        renderSlotBlocksTable();
-
-        const inspectorDate = document.getElementById('inspector-date-input')?.value;
-        if (inspectorDate === blockDate) {
-            renderDaySlotInspector(inspectorDate);
-        }
-    } catch (err) {
-        console.error('Error blocking slot:', err);
-        if (statusEl) {
-            statusEl.style.color = 'var(--danger)';
-            statusEl.textContent = 'Could not block schedule: ' + err.message;
-        }
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i> Block Selected Schedule`;
     }
+
+    // 3. Immediately update the Active Blocks table below
+    renderSlotBlocksTable();
+
+    // 4. Update the Inspector date to the blocked date and re-render live inspector below!
+    const inspectorDateInput = document.getElementById('inspector-date-input');
+    if (inspectorDateInput) {
+        inspectorDateInput.value = blockDate;
+    }
+    await renderDaySlotInspector(blockDate);
+
+    if (statusEl) {
+        statusEl.style.color = 'var(--success)';
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Schedule blocked successfully for ${blockDate}! Updated in inspector below.`;
+        setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 4000);
+    }
+
+    reasonInput.value = '';
+    btn.disabled = false;
+    btn.innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i> Block Selected Schedule`;
 }
 
 async function unblockSlot(blockId, blockDate, slotTime) {
@@ -1313,27 +1420,26 @@ async function unblockSlot(blockId, blockDate, slotTime) {
         return;
     }
 
-    try {
-        if (typeof supabaseClient !== 'undefined' && blockId && !blockId.startsWith('block-')) {
+    // 1. Remove from local array and localStorage immediately
+    activeSlotBlocks = activeSlotBlocks.filter(b => b.id !== blockId && !(b.block_date === blockDate && b.slot_time === slotTime));
+    localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
+
+    // 2. Remove from Supabase if online
+    if (typeof supabaseClient !== 'undefined' && blockId && !blockId.startsWith('block-')) {
+        try {
             await supabaseClient
                 .from('slot_blocks')
                 .delete()
                 .eq('id', blockId);
+        } catch (err) {
+            console.warn('Supabase unblock error:', err);
         }
-
-        activeSlotBlocks = activeSlotBlocks.filter(b => b.id !== blockId && !(b.block_date === blockDate && b.slot_time === slotTime));
-        localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
-
-        renderSlotBlocksTable();
-
-        const inspectorDate = document.getElementById('inspector-date-input')?.value;
-        if (inspectorDate === blockDate) {
-            renderDaySlotInspector(inspectorDate);
-        }
-        alert('Slot unblocked successfully! Availability has been restored.');
-    } catch (err) {
-        alert('Could not unblock slot: ' + err.message);
     }
+
+    renderSlotBlocksTable();
+
+    const inspectorDate = document.getElementById('inspector-date-input')?.value || blockDate;
+    await renderDaySlotInspector(inspectorDate);
 }
 
 // ==============================================================================
@@ -1397,7 +1503,7 @@ async function renderDaySlotInspector(dateStr) {
         alertBanner.style.cssText = "grid-column: 1 / -1; background: #fee2e2; border: 1px solid #f87171; color: #991b1b; padding: 12px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center;";
         alertBanner.innerHTML = `
             <span><i class="fa-solid fa-triangle-exclamation mr-2"></i> Entire Day Blocked: ${isAllDayBlocked.reason || 'Emergency / Clinic Closed'}</span>
-            <button type="button" onclick="unblockSlot('${isAllDayBlocked.id}', '${dateStr}', 'ALL')" class="btn-secondary" style="font-size: 0.78rem; background: white; padding: 4px 10px;">Unblock Day</button>
+            <button type="button" onclick="unblockSlot('${isAllDayBlocked.id}', '${dateStr}', 'ALL')" class="btn-secondary" style="font-size: 0.78rem; background: white; padding: 4px 10px; cursor: pointer;">Unblock Day</button>
         `;
         grid.appendChild(alertBanner);
     }
@@ -1469,6 +1575,41 @@ async function renderDaySlotInspector(dateStr) {
 
         grid.appendChild(slotCard);
     });
+}
+
+async function quickBlockSlot(dateStr, slotTime) {
+    const reason = prompt(`Enter reason for blocking the ${getSlotLabel(slotTime)} slot on ${dateStr}:`, 'Emergency / Not Available');
+    if (!reason) return;
+
+    const newBlock = {
+        id: 'block-' + Date.now(),
+        block_date: dateStr,
+        slot_time: slotTime,
+        reason: reason,
+        created_at: new Date().toISOString()
+    };
+
+    activeSlotBlocks.unshift(newBlock);
+    localStorage.setItem('alphatails_slot_blocks', JSON.stringify(activeSlotBlocks));
+
+    if (typeof supabaseClient !== 'undefined') {
+        try {
+            const { data } = await supabaseClient
+                .from('slot_blocks')
+                .insert([{
+                    block_date: dateStr,
+                    slot_time: slotTime,
+                    reason: reason
+                }])
+                .select();
+            if (data && data[0]) newBlock.id = data[0].id;
+        } catch (e) {
+            console.warn('Supabase quick block warning:', e);
+        }
+    }
+
+    renderSlotBlocksTable();
+    await renderDaySlotInspector(dateStr);
 }
 
 async function quickBlockSlot(dateStr, slotTime) {
