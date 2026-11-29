@@ -1,0 +1,5 @@
+Contact: mailto:security@alphatails.in
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en
+Policy: https://alphatails.in/security
+Canonical: https://alphatails.in/.well-known/security.txt

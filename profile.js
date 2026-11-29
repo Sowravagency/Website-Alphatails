@@ -1,3 +1,14 @@
+// Context-Aware HTML Escaper (Anti-XSS)
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 let currentUser = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -109,12 +120,12 @@ async function loadMyBookings() {
     container.innerHTML = data.map(b => `
         <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm space-y-2">
             <div class="flex justify-between items-start">
-                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${b.booking_ref || 'BOOKING'}</span>
-                <span class="text-xs font-bold px-2.5 py-1 rounded-full ${b.status === 'Confirmed' ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}">${b.status}</span>
+                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${escapeHtml(b.booking_ref || 'BOOKING')}</span>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full ${b.status === 'Confirmed' ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}">${escapeHtml(b.status)}</span>
             </div>
-            <h3 class="font-extrabold text-[#023047] text-sm">${b.service_type}</h3>
-            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${b.appointment_date} at ${b.appointment_time}</p>
-            <p class="text-xs text-slate-500"><i class="fa-solid fa-paw mr-1"></i> Pet: ${b.pet_name}</p>
+            <h3 class="font-extrabold text-[#023047] text-sm">${escapeHtml(b.service_type)}</h3>
+            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${escapeHtml(b.appointment_date)} at ${escapeHtml(b.appointment_time)}</p>
+            <p class="text-xs text-slate-500"><i class="fa-solid fa-paw mr-1"></i> Pet: ${escapeHtml(b.pet_name)}</p>
         </div>
     `).join('');
 }
@@ -136,12 +147,12 @@ async function loadMyConsultations() {
     container.innerHTML = data.map(c => `
         <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm space-y-2">
             <div class="flex justify-between items-start">
-                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${c.consultation_ref || 'CONSULT'}</span>
-                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-teal-100 text-teal-800">${c.status}</span>
+                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${escapeHtml(c.consultation_ref || 'CONSULT')}</span>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-teal-100 text-teal-800">${escapeHtml(c.status)}</span>
             </div>
-            <h3 class="font-extrabold text-[#023047] text-sm">${c.doctor_name} (${c.consultation_mode})</h3>
-            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${c.preferred_date} • ${c.preferred_time}</p>
-            <p class="text-xs text-slate-600">Symptoms: ${c.symptoms}</p>
+            <h3 class="font-extrabold text-[#023047] text-sm">${escapeHtml(c.doctor_name)} (${escapeHtml(c.consultation_mode)})</h3>
+            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${escapeHtml(c.preferred_date)} • ${escapeHtml(c.preferred_time)}</p>
+            <p class="text-xs text-slate-600">Symptoms: ${escapeHtml(c.symptoms)}</p>
         </div>
     `).join('');
 }
@@ -175,21 +186,21 @@ async function loadMyOrders() {
 
     container.innerHTML = data.map(o => {
         const itemSummary = Array.isArray(o.items)
-            ? o.items.map(i => `${i.name} (x${i.qty})`).join(', ')
+            ? o.items.map(i => `${escapeHtml(i.name)} (x${escapeHtml(i.qty)})`).join(', ')
             : 'Pet Accessories';
         return `
             <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm flex flex-col sm:flex-row justify-between gap-4">
                 <div class="space-y-1.5">
                     <div class="flex items-center gap-2">
-                        <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${o.order_ref}</span>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800">${o.order_status}</span>
+                        <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${escapeHtml(o.order_ref || 'ORDER')}</span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800">${escapeHtml(o.order_status || 'Pending')}</span>
                     </div>
                     <p class="text-sm font-bold text-[#023047]">${itemSummary}</p>
-                    <p class="text-xs text-slate-500">Deliver to: ${o.delivery_address}, ${o.city || ''}</p>
+                    <p class="text-xs text-slate-500">Deliver to: ${escapeHtml(o.delivery_address || 'Local Delivery')}, ${escapeHtml(o.city || '')}</p>
                 </div>
                 <div class="sm:text-right shrink-0">
-                    <p class="text-lg font-extrabold text-[#023047]">₹${o.total_amount}</p>
-                    <p class="text-xs text-slate-400">${o.payment_method} (${o.payment_status})</p>
+                    <p class="text-lg font-extrabold text-[#023047]">₹${Number(o.total_amount || 0).toFixed(2)}</p>
+                    <p class="text-xs text-slate-400">${escapeHtml(o.payment_method || 'COD')} (${escapeHtml(o.payment_status || 'Pending')})</p>
                 </div>
             </div>
         `;

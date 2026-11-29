@@ -90,7 +90,27 @@
     <script>
         let mode = 'login';
         const urlParams = new URLSearchParams(window.location.search);
-        const redirectTarget = urlParams.get('redirect') || '';
+        
+        // Strict Open-Redirect Defense: only permit approved relative paths
+        function getSafeRedirect(rawTarget) {
+            if (!rawTarget) return 'profile.html';
+            // Disallow protocol-relative, javascript:, data:, or any absolute URL
+            if (rawTarget.startsWith('//') || /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(rawTarget) || rawTarget.includes('\\')) {
+                return 'profile.html';
+            }
+            const allowedPages = [
+                'index.html', 'booking.html', 'consultation.html', 'shop.html',
+                'about.html', 'contact.html', 'profile.html', 'admin.html'
+            ];
+            const baseTarget = rawTarget.split('?')[0].replace(/^\/+/, '');
+            if (allowedPages.includes(baseTarget)) {
+                return rawTarget;
+            }
+            return 'profile.html';
+        }
+
+        const rawRedirectParam = urlParams.get('redirect') || '';
+        const redirectTarget = getSafeRedirect(rawRedirectParam);
         const redirectReason = urlParams.get('reason') || '';
         const isAdminRequested = redirectTarget === 'admin.html' || urlParams.get('notice') === 'admin_required';
 

@@ -3,6 +3,17 @@
 // Handles Bi-Directional Sync: Products, Prices, Appointments, Services, Orders
 // ==============================================================================
 
+// Context-Aware HTML Escaper (Anti-XSS)
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // State Storage
 let liveProducts = [];
 let liveAppointments = [];
@@ -176,19 +187,32 @@ function renderAppointments(filter) {
         if (item.status === 'Postponed') badgeClass = 'postponed';
         if (item.status === 'Rejected' || item.status === 'Cancelled') badgeClass = 'rejected';
 
+        const safeId = escapeHtml(item.id);
+        const safeRawTable = escapeHtml(item.rawTable);
+        const safeRef = escapeHtml(item.ref);
+        const safeType = escapeHtml(item.type);
+        const safeParent = escapeHtml(item.parentName);
+        const safePhone = escapeHtml(item.phone);
+        const safePetName = escapeHtml(item.petName);
+        const safePetType = escapeHtml(item.petType);
+        const safeService = escapeHtml(item.service);
+        const safeDate = escapeHtml(item.date || 'TBD');
+        const safeTime = item.time ? '• ' + escapeHtml(item.time) : '';
+        const safeStatus = escapeHtml(item.status);
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
-            <td><code>${item.ref}</code></td>
-            <td><span style="font-size: 0.75rem; font-weight: bold; background: #e0f2fe; color: #0369a1; padding: 3px 8px; border-radius: 6px;">${item.type}</span></td>
-            <td><strong>${item.parentName}</strong><br><small style="color: var(--text-muted);">${item.phone}</small></td>
-            <td>${item.petName} <small>(${item.petType})</small></td>
-            <td><strong>${item.service}</strong></td>
-            <td>${item.date || 'TBD'} ${item.time ? '• ' + item.time : ''}</td>
-            <td><span class="badge ${badgeClass}">${item.status}</span></td>
+            <td><code>${safeRef}</code></td>
+            <td><span style="font-size: 0.75rem; font-weight: bold; background: #e0f2fe; color: #0369a1; padding: 3px 8px; border-radius: 6px;">${safeType}</span></td>
+            <td><strong>${safeParent}</strong><br><small style="color: var(--text-muted);">${safePhone}</small></td>
+            <td>${safePetName} <small>(${safePetType})</small></td>
+            <td><strong>${safeService}</strong></td>
+            <td>${safeDate} ${safeTime}</td>
+            <td><span class="badge ${badgeClass}">${safeStatus}</span></td>
             <td>
-                <button class="btn-confirm" onclick="updateAppointmentStatus('${item.id}', '${item.rawTable}', 'Confirmed')" title="Confirm Appointment"><i class="fa-solid fa-check"></i></button>
-                <button class="btn-postpone" onclick="openPostponeModal('${item.id}', '${item.rawTable}')" title="Reschedule Date"><i class="fa-solid fa-calendar-days"></i></button>
-                <button class="btn-reject" onclick="updateAppointmentStatus('${item.id}', '${item.rawTable}', 'Cancelled')" title="Cancel Appointment"><i class="fa-solid fa-xmark"></i></button>
+                <button class="btn-confirm" onclick="updateAppointmentStatus('${safeId}', '${safeRawTable}', 'Confirmed')" title="Confirm Appointment"><i class="fa-solid fa-check"></i></button>
+                <button class="btn-postpone" onclick="openPostponeModal('${safeId}', '${safeRawTable}')" title="Reschedule Date"><i class="fa-solid fa-calendar-days"></i></button>
+                <button class="btn-reject" onclick="updateAppointmentStatus('${safeId}', '${safeRawTable}', 'Cancelled')" title="Cancel Appointment"><i class="fa-solid fa-xmark"></i></button>
             </td>
         `;
         tbody.appendChild(tr);
@@ -382,11 +406,19 @@ function switchImageSource(source) {
     }
 }
 
-// Client-side image processor: resizes & compresses image
+// Client-side image processor: validates, resizes & compresses image
 function processImageFile(file, maxWidth = 800, maxHeight = 800, quality = 0.85) {
     return new Promise((resolve, reject) => {
-        if (!file.type || !file.type.startsWith('image/')) {
-            return reject(new Error('Please select a valid image file (JPG, PNG, WEBP, etc.)'));
+        // 1. Strict File Size Limit (Max 5MB)
+        const MAX_FILE_SIZE = 5 * 1024 * 1024;
+        if (file.size > MAX_FILE_SIZE) {
+            return reject(new Error('File size exceeds the 5MB security limit.'));
+        }
+
+        // 2. Strict Content Type Allowlist (No SVG, HTML, or executable polyglots)
+        const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!file.type || !ALLOWED_TYPES.includes(file.type)) {
+            return reject(new Error('Invalid image type. Only JPG, PNG, and WEBP images are permitted.'));
         }
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('Failed to read image file'));
@@ -495,13 +527,16 @@ function clearSelectedImage() {
 async function resolveProductImageUrl(file, fallbackDataUrl) {
     if (file && typeof supabaseClient !== 'undefined' && supabaseClient.storage) {
         try {
-            const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-            const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-            const path = `prod_${Date.now()}_${cleanName}`;
+            // Cryptographically randomized storage filename (prevents file overwrites and path traversal)
+            const randomId = typeof crypto !== 'undefined' && crypto.randomUUID 
+                ? crypto.randomUUID() 
+                : (Math.random().toString(36).substring(2) + Date.now().toString(36));
+            const safeExt = file.type === 'image/png' ? 'png' : (file.type === 'image/webp' ? 'webp' : 'jpg');
+            const path = `prod_${randomId}.${safeExt}`;
 
             const { data, error } = await supabaseClient.storage
                 .from('product-images')
-                .upload(path, file, { cacheControl: '3600', upsert: true });
+                .upload(path, file, { cacheControl: '3600', upsert: false });
 
             if (!error && data?.path) {
                 const { data: pubData } = supabaseClient.storage
@@ -912,18 +947,28 @@ function renderOrdersTable() {
         if (o.order_status === 'Delivered') badgeClass = 'confirmed';
         if (o.order_status === 'Dispatched') badgeClass = 'postponed';
 
+        const safeOrderRef = escapeHtml(o.order_ref || 'ORD-' + o.id.slice(0, 6));
+        const safeCustomerName = escapeHtml(o.customer_name || 'Customer');
+        const safePhone = escapeHtml(o.phone || 'N/A');
+        const safeAddress = escapeHtml(o.delivery_address || o.city || 'Tirupati');
+        const safeItemsDesc = escapeHtml(itemsDesc);
+        const safeTotal = Number(o.total_amount || 0).toFixed(2);
+        const safePayment = escapeHtml(o.payment_status || 'Pending');
+        const safeStatus = escapeHtml(o.order_status || 'Processing');
+        const safeId = escapeHtml(o.id);
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
-            <td><code>${o.order_ref || 'ORD-' + o.id.slice(0, 6)}</code></td>
-            <td><strong>${o.customer_name || 'Customer'}</strong></td>
-            <td>${o.phone || 'N/A'}</td>
-            <td>${o.delivery_address || o.city || 'Tirupati'}</td>
-            <td><small>${itemsDesc}</small></td>
-            <td><strong>₹${Number(o.total_amount || 0).toFixed(2)}</strong></td>
-            <td><span class="badge ${o.payment_status === 'Paid' ? 'confirmed' : 'pending'}">${o.payment_status || 'Pending'}</span></td>
-            <td><span class="badge ${badgeClass}">${o.order_status || 'Processing'}</span></td>
+            <td><code>${safeOrderRef}</code></td>
+            <td><strong>${safeCustomerName}</strong></td>
+            <td>${safePhone}</td>
+            <td>${safeAddress}</td>
+            <td><small>${safeItemsDesc}</small></td>
+            <td><strong>₹${safeTotal}</strong></td>
+            <td><span class="badge ${o.payment_status === 'Paid' ? 'confirmed' : 'pending'}">${safePayment}</span></td>
+            <td><span class="badge ${badgeClass}">${safeStatus}</span></td>
             <td>
-                <select onchange="updateOrderStatus('${o.id}', this.value)" style="font-size: 0.8rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border);">
+                <select onchange="updateOrderStatus('${safeId}', this.value)" style="font-size: 0.8rem; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border);">
                     <option value="">Change Status...</option>
                     <option value="Processing">Processing</option>
                     <option value="Confirmed">Confirmed</option>
