@@ -158,60 +158,33 @@ async function syncHeaderAuth() {
         const mobileAuthArea = document.getElementById('mobileAuthArea');
 
         if (session && session.user) {
-            const isAdmin = await isUserAdmin(session.user, sb);
-            const displayName = session.user.user_metadata?.full_name?.split(' ')[0] || (isAdmin ? 'Admin' : 'Account');
+            const displayName = session.user.user_metadata?.full_name?.split(' ')[0] || 'Account';
 
             // 1. Desktop Header Action Button
             if (headerAuthArea) {
-                if (isAdmin) {
-                    headerAuthArea.innerHTML = `
-                        <div class="flex items-center gap-1.5">
-                            <a href="admin.html" class="btn-header-admin" title="Open Admin Management Portal">
-                                <i class="fa-solid fa-shield-halved text-emerald-400"></i>
-                                <span>Admin Portal</span>
-                            </a>
-                            <button onclick="logoutCustomer()" class="p-2 text-slate-400 hover:text-red-500 transition text-sm" title="Log Out">
-                                <i class="fa-solid fa-right-from-bracket"></i>
-                            </button>
-                        </div>
-                    `;
-                } else {
-                    headerAuthArea.innerHTML = `
-                        <div class="flex items-center gap-1.5">
-                            <a href="profile.html" class="btn-header-login" title="View My Account & Bookings">
-                                <i class="fa-solid fa-circle-user text-[#0f766e]"></i>
-                                <span>Hi, ${displayName}</span>
-                            </a>
-                            <button onclick="logoutCustomer()" class="p-2 text-slate-400 hover:text-red-500 transition text-sm" title="Log Out">
-                                <i class="fa-solid fa-right-from-bracket"></i>
-                            </button>
-                        </div>
-                    `;
-                }
+                headerAuthArea.innerHTML = `
+                    <div class="flex items-center gap-1.5">
+                        <a href="profile.html" class="btn-header-login" title="View My Account & Bookings">
+                            <i class="fa-solid fa-circle-user text-[#0f766e]"></i>
+                            <span>Hi, ${displayName}</span>
+                        </a>
+                        <button onclick="logoutCustomer()" class="p-2 text-slate-400 hover:text-red-500 transition text-sm" title="Log Out">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                        </button>
+                    </div>
+                `;
             }
 
             // 2. Mobile Navigation Drawer
             if (mobileAuthArea) {
-                if (isAdmin) {
-                    mobileAuthArea.innerHTML = `
-                        <a href="admin.html" class="mobile-nav-link flex items-center justify-between font-bold text-[#0f766e]">
-                            <span><i class="fa-solid fa-shield-halved mr-2 text-emerald-600"></i> Admin Management Portal</span>
-                            <span class="text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">Admin</span>
-                        </a>
-                        <button onclick="logoutCustomer()" class="mobile-nav-link text-left text-red-600 font-semibold w-full flex items-center">
-                            <i class="fa-solid fa-right-from-bracket mr-2"></i> Log Out (${session.user.email})
-                        </button>
-                    `;
-                } else {
-                    mobileAuthArea.innerHTML = `
-                        <a href="profile.html" class="mobile-nav-link flex items-center justify-between font-semibold">
-                            <span><i class="fa-solid fa-circle-user mr-2 text-[#0f766e]"></i> My Account (${displayName})</span>
-                        </a>
-                        <button onclick="logoutCustomer()" class="mobile-nav-link text-left text-red-600 font-semibold w-full flex items-center">
-                            <i class="fa-solid fa-right-from-bracket mr-2"></i> Log Out
-                        </button>
-                    `;
-                }
+                mobileAuthArea.innerHTML = `
+                    <a href="profile.html" class="mobile-nav-link flex items-center justify-between font-semibold">
+                        <span><i class="fa-solid fa-circle-user mr-2 text-[#0f766e]"></i> My Account (${displayName})</span>
+                    </a>
+                    <button onclick="logoutCustomer()" class="mobile-nav-link text-left text-red-600 font-semibold w-full flex items-center">
+                        <i class="fa-solid fa-right-from-bracket mr-2"></i> Log Out
+                    </button>
+                `;
             }
         } else {
             // Unauthenticated Guest Visitor
