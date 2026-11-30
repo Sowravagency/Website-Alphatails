@@ -68,6 +68,84 @@ const DEFAULT_DELIVERY_CONFIG = {
   freeThreshold: 0
 };
 
+// Tirupati Localities and Coordinates for Address Geocoding
+const TIRUPATI_LOCALITIES = [
+  { name: "Balaji Colony", aliases: ["balaji colony", "new balaji colony"], lat: 13.6395, lon: 79.4260, pincode: "517501" },
+  { name: "Bhavani Nagar", aliases: ["bhavani nagar"], lat: 13.6340, lon: 79.4180, pincode: "517501" },
+  { name: "Kapilatheertham", aliases: ["kapilatheertham", "kapila teertham", "kapila"], lat: 13.6515, lon: 79.4210, pincode: "517507" },
+  { name: "Alipiri", aliases: ["alipiri", "alipiri footpath", "alipiri gate"], lat: 13.6550, lon: 79.4050, pincode: "517507" },
+  { name: "SV University", aliases: ["sv university", "sri venkateswara university", "svu", "sv arts"], lat: 13.6300, lon: 79.4000, pincode: "517502" },
+  { name: "Air Bypass Road", aliases: ["air bypass", "air bypass road", "bypass road"], lat: 13.6288, lon: 79.4192, pincode: "517502" },
+  { name: "MR Palli", aliases: ["mr palli", "m.r. palli", "mahila university", "spmvv"], lat: 13.6220, lon: 79.4100, pincode: "517502" },
+  { name: "Korlagunta", aliases: ["korlagunta", "korlagunta main"], lat: 13.6360, lon: 79.4320, pincode: "517501" },
+  { name: "Leela Mahal", aliases: ["leela mahal", "leelamahal"], lat: 13.6380, lon: 79.4210, pincode: "517501" },
+  { name: "Tiruchanoor", aliases: ["tiruchanoor", "tiruchanur", "padmavathi"], lat: 13.6120, lon: 79.4480, pincode: "517503" },
+  { name: "Renigunta", aliases: ["renigunta", "renigunta road", "renigunta jn"], lat: 13.6510, lon: 79.5160, pincode: "517520" },
+  { name: "Chandragiri", aliases: ["chandragiri", "chandragiri fort", "chandragiri road"], lat: 13.5850, lon: 79.3170, pincode: "517101" },
+  { name: "Karakambadi", aliases: ["karakambadi", "karakambadi road", "industrial estate"], lat: 13.6620, lon: 79.4480, pincode: "517507" },
+  { name: "Settipalli", aliases: ["settipalli", "settipalle"], lat: 13.6450, lon: 79.4850, pincode: "517506" },
+  { name: "Tirumala", aliases: ["tirumala", "seven hills"], lat: 13.6833, lon: 79.3500, pincode: "517504" },
+  { name: "Tirupati Central", aliases: ["tirupati", "rtc bus stand", "railway station"], lat: 13.6288, lon: 79.4192, pincode: "517501" }
+];
+
+const TIRUPATI_PINCODES = {
+  "517501": { lat: 13.6395, lon: 79.4260, locality: "Balaji Colony / Central Tirupati" },
+  "517502": { lat: 13.6288, lon: 79.4192, locality: "Air Bypass Road / SV University" },
+  "517503": { lat: 13.6120, lon: 79.4480, locality: "Tiruchanoor" },
+  "517504": { lat: 13.6833, lon: 79.3500, locality: "Tirumala" },
+  "517505": { lat: 13.5850, lon: 79.3170, locality: "Chandragiri" },
+  "517506": { lat: 13.6450, lon: 79.4850, locality: "Settipalli" },
+  "517507": { lat: 13.6620, lon: 79.4480, locality: "Karakambadi / Kapilatheertham" },
+  "517520": { lat: 13.6510, lon: 79.5160, locality: "Renigunta" },
+  "517101": { lat: 13.5850, lon: 79.3170, locality: "Chandragiri" },
+  "517561": { lat: 13.6800, lon: 79.5500, locality: "Srikalahasti Road" }
+};
+
+// Geocode Tirupati address or pincode or locality name to coordinates
+function geocodeAddressOrPincode(addressStr, pincodeStr) {
+  const combined = `${addressStr || ""} ${pincodeStr || ""}`.toLowerCase();
+  if (!combined.trim()) return null;
+
+  // 1. Check for specific locality alias match
+  for (const loc of TIRUPATI_LOCALITIES) {
+    for (const alias of loc.aliases) {
+      if (combined.includes(alias)) {
+        return {
+          lat: loc.lat,
+          lon: loc.lon,
+          name: loc.name,
+          pincode: loc.pincode
+        };
+      }
+    }
+  }
+
+  // 2. Check for 6-digit pincode in query or pincodeStr
+  const pinMatch = combined.match(/\b(517\d{3})\b/);
+  const pin = (pincodeStr && pincodeStr.trim()) || (pinMatch ? pinMatch[1] : null);
+  if (pin && TIRUPATI_PINCODES[pin]) {
+    const pinData = TIRUPATI_PINCODES[pin];
+    return {
+      lat: pinData.lat,
+      lon: pinData.lon,
+      name: pinData.locality,
+      pincode: pin
+    };
+  }
+
+  // 3. Fallback for generic non-empty address in Tirupati
+  if (combined.length >= 3) {
+    return {
+      lat: 13.6288,
+      lon: 79.4192,
+      name: "Tirupati City",
+      pincode: "517501"
+    };
+  }
+
+  return null;
+}
+
 // Checkout State
 let cartItems = [];
 let itemsSubtotal = 0;
@@ -460,16 +538,16 @@ function updateGpsStatusUI(type, message) {
     }
   } else if (type === "error") {
     box.classList.add("gps-status-error");
-    msgEl.textContent = message || "Could not access GPS. Please enter distance manually.";
+    msgEl.textContent = message || "Could not access GPS. Please select your locality or enter your address below.";
     if (syncStatus) {
-      syncStatus.textContent = "Manual Required";
+      syncStatus.textContent = "Location Required";
       syncStatus.className = "text-xs text-rose-700 font-bold";
     }
   } else {
     box.classList.add("gps-status-pending");
-    msgEl.textContent = message || "Please detect your location to compute distance and fee.";
+    msgEl.textContent = message || "Please auto-detect GPS or select your delivery area below to compute distance and fee.";
     if (syncStatus) {
-      syncStatus.textContent = "GPS Required";
+      syncStatus.textContent = "GPS or Locality Required";
       syncStatus.className = "text-xs text-amber-700 font-semibold";
     }
   }
@@ -482,8 +560,7 @@ function detectLocation() {
   const btnText = document.getElementById("detectLocationBtnText");
 
   if (!navigator.geolocation) {
-    updateGpsStatusUI("error", "Geolocation is not supported by your browser. Please enter distance below.");
-    revealManualDistance();
+    updateGpsStatusUI("error", "Geolocation is not supported by your browser. Please select your locality or enter your address below.");
     return;
   }
 
@@ -517,16 +594,15 @@ function detectLocation() {
 
       if (btn) btn.disabled = false;
       if (icon) icon.className = "fa-solid fa-crosshairs text-base";
-      if (btnText) btnText.textContent = "📍 Re-detect Location";
+      if (btnText) btnText.textContent = "📍 Auto-Detect My Location (GPS)";
     },
     (err) => {
       console.warn("Geolocation error:", err);
-      updateGpsStatusUI("error", "GPS permission denied or unavailable. Please enter distance manually below.");
-      revealManualDistance();
+      updateGpsStatusUI("error", "GPS permission denied or unavailable. Please select your locality or enter your address below.");
 
       if (btn) btn.disabled = false;
       if (icon) icon.className = "fa-solid fa-crosshairs text-base";
-      if (btnText) btnText.textContent = "📍 Detect My Location";
+      if (btnText) btnText.textContent = "📍 Auto-Detect My Location (GPS)";
     },
     {
       enableHighAccuracy: true,
@@ -536,7 +612,70 @@ function detectLocation() {
   );
 }
 
-// Reveal manual distance inputs
+// Geocode and Apply Customer Address / Locality on Checkout Page
+function applyCheckoutAddressOrLocality(source) {
+  const localitySelect = document.getElementById("checkoutLocalitySelect");
+  const addressInput = document.getElementById("customerAddress");
+  const pincodeInput = document.getElementById("customerPincode");
+
+  const locality = localitySelect ? localitySelect.value.trim() : "";
+  const address = addressInput ? addressInput.value.trim() : "";
+  const pincode = pincodeInput ? pincodeInput.value.trim() : "";
+
+  let queryText = "";
+  if (source === "select") {
+    queryText = locality;
+    if (addressInput && locality) {
+      addressInput.value = `${locality}, Tirupati`;
+    }
+  } else {
+    queryText = address || locality;
+  }
+
+  if (!queryText && !pincode) {
+    return;
+  }
+
+  const geo = geocodeAddressOrPincode(queryText, pincode);
+  if (!geo) return;
+
+  const nearest = findNearestStore(geo.lat, geo.lon);
+
+  customerLocation = {
+    lat: geo.lat,
+    lon: geo.lon,
+    distanceKm: nearest.distanceKm,
+    isManual: false,
+    address: queryText || geo.name,
+    locality: locality || geo.name,
+    assignedStore: nearest
+  };
+
+  try {
+    localStorage.setItem("alphatails_customer_loc", JSON.stringify(customerLocation));
+  } catch (e) {}
+
+  if (locality && addressInput && !addressInput.value) {
+    addressInput.value = `${locality}, Tirupati`;
+  }
+  if (geo.pincode && pincodeInput && !pincodeInput.value) {
+    pincodeInput.value = geo.pincode;
+  }
+  if (!locality && localitySelect) {
+    for (const opt of localitySelect.options) {
+      if (opt.value && geo.name.toLowerCase().includes(opt.value.toLowerCase())) {
+        localitySelect.value = opt.value;
+        break;
+      }
+    }
+  }
+
+  renderAssignedStore();
+  renderBillBreakdown();
+  updateGpsStatusUI("success", `Address verified: Nearest branch is ${nearest.name} (${nearest.distanceKm} km away)`);
+}
+
+// Reveal manual distance inputs (legacy fallback)
 function revealManualDistance() {
   const group = document.getElementById("manualDistanceInputGroup");
   if (group) {
@@ -544,7 +683,7 @@ function revealManualDistance() {
   }
 }
 
-// Apply Manual Distance
+// Apply Manual Distance (legacy fallback)
 function applyManualDistance() {
   const input = document.getElementById("manualKmInput");
   if (!input) return;
@@ -713,7 +852,7 @@ async function handlePlaceOrder() {
   // Verify delivery calculation
   const delivery = computeDelivery();
   if (!delivery.isCalculated || delivery.fee === null) {
-    showAlert("Please detect or enter your delivery distance before placing order.");
+    showAlert("Please auto-detect GPS or specify your delivery area before placing order.");
     return;
   }
 
@@ -878,6 +1017,31 @@ function setupEventListeners() {
   const detectBtn = document.getElementById("detectLocationBtn");
   if (detectBtn) {
     detectBtn.addEventListener("click", detectLocation);
+  }
+
+  const localitySelect = document.getElementById("checkoutLocalitySelect");
+  if (localitySelect) {
+    localitySelect.addEventListener("change", () => applyCheckoutAddressOrLocality("select"));
+  }
+
+  const addressInput = document.getElementById("customerAddress");
+  if (addressInput) {
+    let addrDebounce;
+    addressInput.addEventListener("input", () => {
+      clearTimeout(addrDebounce);
+      addrDebounce = setTimeout(() => applyCheckoutAddressOrLocality("address_input"), 200);
+    });
+    addressInput.addEventListener("change", () => applyCheckoutAddressOrLocality("address_change"));
+  }
+
+  const pincodeInput = document.getElementById("customerPincode");
+  if (pincodeInput) {
+    let pinDebounce;
+    pincodeInput.addEventListener("input", () => {
+      clearTimeout(pinDebounce);
+      pinDebounce = setTimeout(() => applyCheckoutAddressOrLocality("pin_input"), 200);
+    });
+    pincodeInput.addEventListener("change", () => applyCheckoutAddressOrLocality("pin_change"));
   }
 
   const toggleManualBtn = document.getElementById("toggleManualDistanceBtn");
