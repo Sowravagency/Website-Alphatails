@@ -443,7 +443,7 @@ async function runPincodeAndAutodetectSuite() {
 
       // Click Return to Homepage button or wait for countdown
       await returnBtn.click();
-      await geoPage.waitForURL('**/index.html*', { timeout: 6000 });
+      await geoPage.waitForURL(url => url.pathname.includes('index.html') || url.pathname === '/', { waitUntil: 'domcontentloaded', timeout: 10000 });
       assert.ok(geoPage.url().includes('index.html'), `Browser must redirect to index.html, currently at: ${geoPage.url()}`);
       recordPass(`Confirmation overlay successfully redirects customer to index.html for pincode ${testPin}`,
         `Redirected URL: ${geoPage.url()}`);

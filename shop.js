@@ -1346,6 +1346,85 @@ async function handleOrderSubmit(e) {
   const grandTotal = isBeyond517501 ? subtotal : (subtotal + deliveryFeeVal);
   const orderRef = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
 
+  // Online Payment Flow (Cashfree PG)
+  let cashfreeMetadata = null;
+  let isPaymentVerified = false;
+
+  if (paymentMethod === "ONLINE") {
+    if (submitBtn) submitBtn.textContent = "Connecting to Cashfree...";
+    try {
+      const createRes = await fetch("/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: orderRef,
+          order_amount: grandTotal,
+          customer_name: name,
+          customer_phone: phone,
+          customer_email: "orders@alphatails.in",
+          order_note: `AlphaTails Pet Order ${orderRef}`
+        })
+      });
+
+      const createData = await createRes.json();
+      if (!createRes.ok || !createData.success) {
+        alert(createData.message || "Failed to initialize online payment session.");
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Confirm & Place Pet Order";
+        }
+        return;
+      }
+
+      cashfreeMetadata = createData;
+
+      if (!createData.is_mock && typeof window.Cashfree === "function") {
+        if (submitBtn) submitBtn.textContent = "Awaiting Payment...";
+        const cashfree = window.Cashfree({
+          mode: createData.env === "production" ? "production" : "sandbox"
+        });
+        const cfResult = await cashfree.checkout({
+          paymentSessionId: createData.payment_session_id,
+          redirectTarget: "_modal"
+        });
+        if (cfResult && cfResult.error) {
+          alert(`Payment incomplete: ${cfResult.error.message || "Cancelled"}`);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Confirm & Place Pet Order";
+          }
+          return;
+        }
+      }
+
+      if (submitBtn) submitBtn.textContent = "Verifying Payment...";
+      const verifyRes = await fetch("/api/payments/verify-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: orderRef })
+      });
+      const verifyData = await verifyRes.json();
+      if (verifyData.success && (verifyData.is_paid || verifyData.payment_status === "Paid")) {
+        isPaymentVerified = true;
+      } else {
+        alert("Payment verification did not complete. Please retry or contact support.");
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Confirm & Place Pet Order";
+        }
+        return;
+      }
+    } catch (err) {
+      console.error("[CASHFREE_MODAL_ERROR]", err);
+      alert("Payment network error. Please try again.");
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Confirm & Place Pet Order";
+      }
+      return;
+    }
+  }
+
   // Retrieve authenticated user_id from session (safe for guest users)
   const sb = typeof getSupabase === 'function' ? getSupabase() : window.supabaseClient;
   let currentUserId = null;
@@ -1355,6 +1434,8 @@ async function handleOrderSubmit(e) {
       currentUserId = session?.user?.id || null;
     }
   } catch (_) {}
+
+  const paymentStatusVal = (paymentMethod === 'ONLINE' && isPaymentVerified) ? 'Paid' : (paymentMethod === 'Online' ? 'Paid' : 'Pending');
 
   // Build dbPayload with ONLY valid shop_orders columns (extras go into raw_items_snapshot)
   const dbPayload = {
@@ -1368,7 +1449,7 @@ async function handleOrderSubmit(e) {
     pincode: pincode,
     total_amount: grandTotal,
     payment_method: paymentMethod,
-    payment_status: paymentMethod === 'Online' ? 'Paid' : 'Pending',
+    payment_status: paymentStatusVal,
     order_status: 'Processing',
     items: cartItems,
     raw_items_snapshot: {
@@ -1380,7 +1461,10 @@ async function handleOrderSubmit(e) {
       dispatch_store: customerLocation.assignedStore ? customerLocation.assignedStore.name : "AlphaTails Main Clinic",
       dispatch_store_id: customerLocation.assignedStore ? customerLocation.assignedStore.id : "hub-1",
       lat: customerLocation.lat,
-      lon: customerLocation.lon
+      lon: customerLocation.lon,
+      cashfree_order_id: cashfreeMetadata ? cashfreeMetadata.cf_order_id : null,
+      payment_session_id: cashfreeMetadata ? cashfreeMetadata.payment_session_id : null,
+      payment_gateway: paymentMethod === 'ONLINE' ? 'Cashfree' : null
     },
     created_at: new Date().toISOString()
   };

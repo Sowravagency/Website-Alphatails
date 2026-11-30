@@ -242,6 +242,21 @@
           <div class="payment-option-desc">Scan QR via Google Pay, PhonePe, Paytm upon delivery</div>
         </div>
       </div>
+
+      <!-- Payment Method 3: Pay Online via Cashfree PG -->
+      <div class="payment-card-option" id="payOptionONLINE" data-payment="ONLINE">
+        <div class="payment-radio-circle"></div>
+        <div class="payment-icon-pill">
+          <i class="fa-solid fa-credit-card"></i>
+        </div>
+        <div class="payment-option-text">
+          <div class="payment-option-title flex items-center gap-2">
+            <span>Pay Online</span>
+            <span class="text-[10px] bg-teal-100 text-teal-800 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Cashfree PG</span>
+          </div>
+          <div class="payment-option-desc">Cards, UPI, NetBanking, Wallets (Instant & Secure)</div>
+        </div>
+      </div>
     </section>
 
   </main>
@@ -324,7 +339,8 @@
     </div>
   </div>
 
-  <!-- Supabase JS Client & Auth Scripts -->
+  <!-- Supabase JS Client, Cashfree SDK & Auth Scripts -->
+  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="auth.js"></script>
   <script src="checkout.js"></script>

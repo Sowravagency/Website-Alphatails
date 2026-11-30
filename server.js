@@ -28,7 +28,8 @@ app.use(helmet({
                 "'self'",
                 "https://cdn.tailwindcss.com",
                 "https://cdn.jsdelivr.net",
-                "https://cdnjs.cloudflare.com"
+                "https://cdnjs.cloudflare.com",
+                "https://sdk.cashfree.com"
             ],
             styleSrc: [
                 "'self'",
@@ -44,11 +45,23 @@ app.use(helmet({
                 "https://hknuzqtfqpfulsgaqnhh.supabase.co",
                 "wss://hknuzqtfqpfulsgaqnhh.supabase.co",
                 "https://formspree.io",
-                "https://api.emailjs.com"
+                "https://api.emailjs.com",
+                "https://sandbox.cashfree.com",
+                "https://api.cashfree.com"
+            ],
+            frameSrc: [
+                "'self'",
+                "https://sandbox.cashfree.com",
+                "https://api.cashfree.com"
             ],
             frameAncestors: ["'none'"],
             baseUri: ["'self'"],
-            formAction: ["'self'", "https://formspree.io"],
+            formAction: [
+                "'self'",
+                "https://formspree.io",
+                "https://sandbox.cashfree.com",
+                "https://api.cashfree.com"
+            ],
             objectSrc: ["'none'"]
         }
     },
@@ -151,9 +164,25 @@ const uploadLimiter = rateLimit({
 });
 app.use('/api/upload-image', uploadLimiter);
 
+// Payment endpoints rate limiter (anti-brute-force / checkout rate limiting)
+const paymentLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // 100 payment requests per IP per window
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1',
+    message: { success: false, message: 'Too many payment requests. Please try again shortly.' }
+});
+app.use('/api/payments/', paymentLimiter);
+
 // 6. Anti-CSRF on state-changing API endpoints
 function csrfOriginGuard(req, res, next) {
     if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
+        // Asynchronous webhooks authenticate via cryptographic HMAC signatures, not browser origin
+        if (req.path === '/payments/webhook' || req.originalUrl === '/api/payments/webhook') {
+            return next();
+        }
+
         const origin = req.headers.origin;
         const referer = req.headers.referer;
 
@@ -381,6 +410,314 @@ app.post('/api/auth/verify-otp', (req, res) => {
         });
     }
     res.status(200).json({ success: true, message: 'OTP verified successfully.' });
+});
+
+// ============================================================================
+// 12. CASHFREE PAYMENT GATEWAY INTEGRATION APIS
+// ============================================================================
+
+// Cashfree Gateway Helper Utilities
+function isCashfreeConfigured() {
+    return Boolean(
+        process.env.CASHFREE_APP_ID &&
+        process.env.CASHFREE_APP_ID.trim() !== '' &&
+        process.env.CASHFREE_APP_ID !== 'your_cashfree_app_id_here' &&
+        process.env.CASHFREE_SECRET_KEY &&
+        process.env.CASHFREE_SECRET_KEY.trim() !== '' &&
+        process.env.CASHFREE_SECRET_KEY !== 'your_cashfree_secret_key_here'
+    );
+}
+
+function getCashfreeBaseUrl() {
+    const env = (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase();
+    return env === 'production'
+        ? 'https://api.cashfree.com/pg'
+        : 'https://sandbox.cashfree.com/pg';
+}
+
+async function updateSupabaseOrderStatus(orderRef, paymentStatus = 'Paid', orderStatus = 'Processing', extra = {}) {
+    const supabaseUrl = process.env.SUPABASE_URL || 'https://hknuzqtfqpfulsgaqnhh.supabase.co';
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrbnV6cXRmcXBmdWxzZ2FxbmhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwMjQ3NDMsImV4cCI6MjExMDYwMDc0M30.h8i9vnc8zK66Xf9srLEJiLWXvObAdtAvAcSQPzR5dTQ';
+
+    try {
+        const patchRes = await fetch(`${supabaseUrl}/rest/v1/shop_orders?order_ref=eq.${encodeURIComponent(orderRef)}`, {
+            method: 'PATCH',
+            headers: {
+                'apikey': supabaseKey,
+                'Authorization': `Bearer ${supabaseKey}`,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal'
+            },
+            body: JSON.stringify({
+                payment_status: paymentStatus,
+                order_status: orderStatus,
+                updated_at: new Date().toISOString()
+            })
+        });
+
+        if (!patchRes.ok) {
+            console.warn(`[SUPABASE_SYNC] Failed updating order ${orderRef} (${patchRes.status})`);
+            return false;
+        }
+        return true;
+    } catch (err) {
+        console.warn(`[SUPABASE_SYNC_ERROR] Could not sync order ${orderRef}:`, err.message);
+        return false;
+    }
+}
+
+// Validation Schemas for Cashfree Payment APIs
+const createPaymentOrderSchema = z.object({
+    order_id: z.string().trim().min(3, "Order ID must be at least 3 characters").max(64, "Order ID too long"),
+    order_amount: z.number().positive("Order amount must be greater than 0"),
+    customer_name: z.string().trim().min(1, "Customer name is required").max(100),
+    customer_phone: z.string().trim().min(10, "Phone number must be at least 10 digits").max(15),
+    customer_email: z.string().trim().email("Invalid email format").optional().default('customer@alphatails.in'),
+    order_note: z.string().trim().max(200).optional(),
+    return_url: z.string().trim().url().optional()
+});
+
+const verifyPaymentOrderSchema = z.object({
+    order_id: z.string().trim().min(3, "Order ID is required").max(64),
+    cf_payment_id: z.string().trim().optional()
+});
+
+// GET /api/payments/config: Return client readiness and active mode
+app.get('/api/payments/config', (req, res) => {
+    const configured = isCashfreeConfigured();
+    const env = (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase();
+    res.json({
+        success: true,
+        gateway: 'cashfree',
+        configured,
+        env,
+        apiVersion: process.env.CASHFREE_API_VERSION || '2023-08-01',
+        currency: 'INR',
+        mode: configured ? env : 'preview_mock'
+    });
+});
+
+// POST /api/payments/create-order: Generate Cashfree payment session ID
+app.post('/api/payments/create-order', async (req, res) => {
+    const parse = createPaymentOrderSchema.safeParse(req.body);
+    if (!parse.success) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid payment order request parameters.',
+            errors: parse.error.issues.map(i => ({ field: i.path.join('.'), message: i.message }))
+        });
+    }
+
+    const { order_id, order_amount, customer_name, customer_phone, customer_email, order_note, return_url } = parse.data;
+    const cleanPhone = customer_phone.replace(/\D/g, '').slice(-10);
+    const customerId = `cust_${cleanPhone || crypto.randomBytes(4).toString('hex')}`;
+    const configured = isCashfreeConfigured();
+
+    // 1. LIVE / SANDBOX EXECUTION (When keys are configured)
+    if (configured) {
+        try {
+            const baseUrl = getCashfreeBaseUrl();
+            const hostUrl = `${req.protocol}://${req.get('host')}`;
+            const fallbackReturnUrl = `${hostUrl}/checkout.html?order_id=${encodeURIComponent(order_id)}&payment_status=completed`;
+            const notifyUrl = `${hostUrl}/api/payments/webhook`;
+
+            const cfPayload = {
+                order_id: order_id,
+                order_amount: Math.round(order_amount * 100) / 100,
+                order_currency: 'INR',
+                customer_details: {
+                    customer_id: customerId,
+                    customer_name: customer_name,
+                    customer_phone: cleanPhone,
+                    customer_email: customer_email || 'orders@alphatails.in'
+                },
+                order_meta: {
+                    return_url: return_url || fallbackReturnUrl,
+                    notify_url: notifyUrl
+                },
+                order_note: order_note || 'AlphaTails Pet Care Order'
+            };
+
+            const cfRes = await fetch(`${baseUrl}/orders`, {
+                method: 'POST',
+                headers: {
+                    'x-client-id': process.env.CASHFREE_APP_ID.trim(),
+                    'x-client-secret': process.env.CASHFREE_SECRET_KEY.trim(),
+                    'x-api-version': process.env.CASHFREE_API_VERSION || '2023-08-01',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(cfPayload)
+            });
+
+            const cfData = await cfRes.json();
+            if (!cfRes.ok) {
+                console.error('[CASHFREE_ERROR] Order creation rejected:', cfData);
+                return res.status(cfRes.status).json({
+                    success: false,
+                    message: cfData.message || 'Cashfree payment gateway order creation failed.',
+                    error: cfData
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                payment_session_id: cfData.payment_session_id,
+                cf_order_id: cfData.cf_order_id,
+                order_id: cfData.order_id,
+                order_status: cfData.order_status,
+                is_mock: false,
+                env: process.env.CASHFREE_ENV || 'sandbox'
+            });
+        } catch (err) {
+            console.error('[CASHFREE_EXCEPTION]', err);
+            return res.status(500).json({
+                success: false,
+                message: 'Failed to communicate with Cashfree payment gateway.',
+                error: err.message
+            });
+        }
+    }
+
+    // 2. TURNKEY PREVIEW / MOCK EXECUTION (When keys are pending in .env)
+    const mockSessionId = `session_mock_${crypto.randomBytes(12).toString('hex')}_${order_id}`;
+    console.log(`[CASHFREE] CASHFREE_APP_ID or CASHFREE_SECRET_KEY pending in .env. Serving turnkey mock session for ${order_id}.`);
+
+    return res.status(200).json({
+        success: true,
+        payment_session_id: mockSessionId,
+        cf_order_id: Math.floor(1000000 + Math.random() * 9000000),
+        order_id: order_id,
+        order_status: 'ACTIVE',
+        is_mock: true,
+        env: 'sandbox',
+        message: 'Cashfree credentials pending in .env. Operating in test/preview mode.'
+    });
+});
+
+// POST /api/payments/verify-order: Verify Cashfree order payment status
+app.post('/api/payments/verify-order', async (req, res) => {
+    const parse = verifyPaymentOrderSchema.safeParse(req.body);
+    if (!parse.success) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid verification parameters.',
+            errors: parse.error.issues.map(i => ({ field: i.path.join('.'), message: i.message }))
+        });
+    }
+
+    const { order_id, cf_payment_id } = parse.data;
+    const configured = isCashfreeConfigured();
+
+    if (configured) {
+        try {
+            const baseUrl = getCashfreeBaseUrl();
+            const cfRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(order_id)}`, {
+                method: 'GET',
+                headers: {
+                    'x-client-id': process.env.CASHFREE_APP_ID.trim(),
+                    'x-client-secret': process.env.CASHFREE_SECRET_KEY.trim(),
+                    'x-api-version': process.env.CASHFREE_API_VERSION || '2023-08-01'
+                }
+            });
+
+            const cfData = await cfRes.json();
+            if (!cfRes.ok) {
+                return res.status(cfRes.status).json({
+                    success: false,
+                    message: cfData.message || 'Unable to fetch Cashfree order status.',
+                    error: cfData
+                });
+            }
+
+            const isPaid = cfData.order_status === 'PAID';
+            if (isPaid) {
+                // Update order in Supabase
+                await updateSupabaseOrderStatus(order_id, 'Paid', 'Processing', {
+                    cf_order_id: cfData.cf_order_id,
+                    order_amount: cfData.order_amount
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                order_id: cfData.order_id,
+                cf_order_id: cfData.cf_order_id,
+                order_status: cfData.order_status,
+                payment_status: isPaid ? 'Paid' : 'Pending',
+                is_paid: isPaid,
+                is_mock: false,
+                amount: cfData.order_amount,
+                currency: cfData.order_currency
+            });
+        } catch (err) {
+            console.error('[CASHFREE_VERIFY_EXCEPTION]', err);
+            return res.status(500).json({
+                success: false,
+                message: 'Failed to query Cashfree verification service.',
+                error: err.message
+            });
+        }
+    }
+
+    // Mock verification fallback
+    await updateSupabaseOrderStatus(order_id, 'Paid', 'Processing', {
+        mock: true,
+        verified_at: new Date().toISOString()
+    });
+
+    return res.status(200).json({
+        success: true,
+        order_id: order_id,
+        cf_order_id: Math.floor(1000000 + Math.random() * 9000000),
+        order_status: 'PAID',
+        payment_status: 'Paid',
+        is_paid: true,
+        is_mock: true,
+        message: 'Cashfree credentials pending in .env. Mock payment verified successfully.'
+    });
+});
+
+// POST /api/payments/webhook: Handle asynchronous Cashfree webhook notifications
+app.post('/api/payments/webhook', async (req, res) => {
+    try {
+        const signature = req.headers['x-webhook-signature'];
+        const timestamp = req.headers['x-webhook-timestamp'];
+
+        // If secret key is configured and headers present, verify cryptographic signature
+        if (process.env.CASHFREE_SECRET_KEY && signature && timestamp) {
+            const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+            const computedSignature = crypto
+                .createHmac('sha256', process.env.CASHFREE_SECRET_KEY.trim())
+                .update(timestamp + rawBody)
+                .digest('base64');
+
+            if (computedSignature !== signature) {
+                console.warn('[CASHFREE_WEBHOOK] Invalid signature detected. Rejected.');
+                return res.status(401).json({ success: false, message: 'Invalid webhook signature.' });
+            }
+        }
+
+        const payload = req.body || {};
+        const eventType = payload.type || payload.event || '';
+        const orderData = payload.data?.order || payload.order || {};
+        const paymentData = payload.data?.payment || payload.payment || {};
+        const orderId = orderData.order_id || paymentData.order_id || payload.order_id;
+        const paymentStatus = paymentData.payment_status || orderData.order_status;
+
+        console.log(`[CASHFREE_WEBHOOK] Event received: ${eventType} for order: ${orderId} (Status: ${paymentStatus})`);
+
+        if (orderId && (paymentStatus === 'SUCCESS' || paymentStatus === 'PAID' || eventType.includes('SUCCESS') || eventType.includes('PAID'))) {
+            await updateSupabaseOrderStatus(orderId, 'Paid', 'Processing', {
+                webhook_event: eventType,
+                payment_id: paymentData.cf_payment_id || paymentData.payment_id
+            });
+        }
+
+        return res.status(200).json({ success: true, processed: true, event: eventType });
+    } catch (err) {
+        console.error('[CASHFREE_WEBHOOK_ERROR]', err);
+        return res.status(500).json({ success: false, error: err.message });
+    }
 });
 
 // Route HTML Pages cleanly

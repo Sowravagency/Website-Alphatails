@@ -826,22 +826,30 @@ function showAlert(message, type = "error") {
 function setupPaymentOptionListeners() {
   const codCard = document.getElementById("payOptionCOD");
   const upiCard = document.getElementById("payOptionUPI");
+  const onlineCard = document.getElementById("payOptionONLINE");
 
-  if (codCard) {
-    codCard.addEventListener("click", () => {
-      selectedPaymentMethod = "COD";
-      codCard.classList.add("active");
-      if (upiCard) upiCard.classList.remove("active");
-    });
-  }
+  const cards = [
+    { el: codCard, method: "COD" },
+    { el: upiCard, method: "UPI" },
+    { el: onlineCard, method: "ONLINE" }
+  ];
 
-  if (upiCard) {
-    upiCard.addEventListener("click", () => {
-      selectedPaymentMethod = "UPI";
-      upiCard.classList.add("active");
-      if (codCard) codCard.classList.remove("active");
-    });
-  }
+  cards.forEach(({ el, method }) => {
+    if (el) {
+      el.addEventListener("click", () => {
+        selectedPaymentMethod = method;
+        cards.forEach((c) => {
+          if (c.el) {
+            if (c.method === method) {
+              c.el.classList.add("active");
+            } else {
+              c.el.classList.remove("active");
+            }
+          }
+        });
+      });
+    }
+  });
 }
 
 // Pre-fill user profile details if signed in
@@ -964,6 +972,85 @@ async function handlePlaceOrder() {
   const finalGrandTotal = isBeyond517501 ? itemsSubtotal : (itemsSubtotal + deliveryFeeVal);
   const deliveryNotes = isBeyond517501 ? "Pincode beyond 517501 - representative will contact for delivery charges" : null;
 
+  // 1. ONLINE PAYMENT HANDLING (Cashfree Payment Gateway)
+  let cashfreeMetadata = null;
+  let isPaymentVerified = false;
+
+  if (selectedPaymentMethod === "ONLINE") {
+    if (placeOrderBtnText) placeOrderBtnText.textContent = "Connecting to Cashfree...";
+    try {
+      const orderCreateRes = await fetch("/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: orderRef,
+          order_amount: finalGrandTotal,
+          customer_name: name,
+          customer_phone: phone,
+          customer_email: "orders@alphatails.in",
+          order_note: `AlphaTails Pet Order ${orderRef}`
+        })
+      });
+
+      const orderCreateData = await orderCreateRes.json();
+      if (!orderCreateRes.ok || !orderCreateData.success) {
+        showAlert(orderCreateData.message || "Failed to initialize Cashfree payment. Please try again.");
+        if (placeOrderBtn) placeOrderBtn.disabled = false;
+        if (placeOrderBtnText) placeOrderBtnText.textContent = "Confirm & Place Order";
+        return;
+      }
+
+      cashfreeMetadata = orderCreateData;
+
+      // If live Cashfree SDK is present and not running purely in simulated mock mode
+      if (!orderCreateData.is_mock && typeof window.Cashfree === "function") {
+        if (placeOrderBtnText) placeOrderBtnText.textContent = "Awaiting Cashfree Payment...";
+        const cashfree = window.Cashfree({
+          mode: orderCreateData.env === "production" ? "production" : "sandbox"
+        });
+
+        const checkoutResult = await cashfree.checkout({
+          paymentSessionId: orderCreateData.payment_session_id,
+          redirectTarget: "_modal"
+        });
+
+        if (checkoutResult && checkoutResult.error) {
+          showAlert(`Payment cancelled or incomplete: ${checkoutResult.error.message || "User exited"}`);
+          if (placeOrderBtn) placeOrderBtn.disabled = false;
+          if (placeOrderBtnText) placeOrderBtnText.textContent = "Confirm & Place Order";
+          return;
+        }
+      }
+
+      // Verify payment status with server
+      if (placeOrderBtnText) placeOrderBtnText.textContent = "Verifying Payment...";
+      const verifyRes = await fetch("/api/payments/verify-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: orderRef,
+          cf_payment_id: orderCreateData.cf_order_id ? String(orderCreateData.cf_order_id) : undefined
+        })
+      });
+
+      const verifyData = await verifyRes.json();
+      if (verifyData.success && (verifyData.is_paid || verifyData.payment_status === "Paid")) {
+        isPaymentVerified = true;
+      } else {
+        showAlert("Payment verification did not complete. Please retry or contact support.");
+        if (placeOrderBtn) placeOrderBtn.disabled = false;
+        if (placeOrderBtnText) placeOrderBtnText.textContent = "Confirm & Place Order";
+        return;
+      }
+    } catch (paymentErr) {
+      console.error("[CASHFREE_CHECKOUT_ERROR]", paymentErr);
+      showAlert("Payment network error. Please try again.");
+      if (placeOrderBtn) placeOrderBtn.disabled = false;
+      if (placeOrderBtnText) placeOrderBtnText.textContent = "Confirm & Place Order";
+      return;
+    }
+  }
+
   let currentUserId = null;
   try {
     const sb = typeof getSupabase === "function" ? getSupabase() : window.supabaseClient;
@@ -976,6 +1063,8 @@ async function handlePlaceOrder() {
       }
     }
   } catch (e) {}
+
+  const orderPaymentStatus = (selectedPaymentMethod === "ONLINE" && isPaymentVerified) ? "Paid" : "Pending";
 
   const orderPayload = {
     order_ref: orderRef,
@@ -998,7 +1087,10 @@ async function handlePlaceOrder() {
       delivery_notes: deliveryNotes,
       dispatch_store: assignedStore.name,
       lat: customerLocation.lat,
-      lon: customerLocation.lon
+      lon: customerLocation.lon,
+      cashfree_order_id: cashfreeMetadata ? cashfreeMetadata.cf_order_id : null,
+      payment_session_id: cashfreeMetadata ? cashfreeMetadata.payment_session_id : null,
+      payment_gateway: selectedPaymentMethod === "ONLINE" ? "Cashfree" : null
     },
     items_subtotal: itemsSubtotal,
     delivery_distance_km: distKm,
@@ -1007,7 +1099,7 @@ async function handlePlaceOrder() {
     total_amount: finalGrandTotal,
     dispatch_store: assignedStore.name,
     payment_method: selectedPaymentMethod,
-    payment_status: selectedPaymentMethod === "Online" ? "Paid" : "Pending",
+    payment_status: orderPaymentStatus,
     order_status: "Processing",
     created_at: new Date().toISOString()
   };
@@ -1022,7 +1114,7 @@ async function handlePlaceOrder() {
     pincode: pincode,
     total_amount: finalGrandTotal,
     payment_method: selectedPaymentMethod,
-    payment_status: selectedPaymentMethod === "Online" ? "Paid" : "Pending",
+    payment_status: orderPaymentStatus,
     order_status: "Processing",
     items: cartItems,
     raw_items_snapshot: {
@@ -1033,7 +1125,10 @@ async function handlePlaceOrder() {
       delivery_notes: deliveryNotes,
       dispatch_store: assignedStore.name,
       lat: customerLocation.lat,
-      lon: customerLocation.lon
+      lon: customerLocation.lon,
+      cashfree_order_id: cashfreeMetadata ? cashfreeMetadata.cf_order_id : null,
+      payment_session_id: cashfreeMetadata ? cashfreeMetadata.payment_session_id : null,
+      payment_gateway: selectedPaymentMethod === "ONLINE" ? "Cashfree" : null
     }
   };
   if (currentUserId) {
@@ -1089,7 +1184,13 @@ function showOrderConfirmationScreen(order) {
   if (branchEl) branchEl.textContent = order.dispatch_store || "AlphaTails Main Clinic";
   if (addressEl) addressEl.textContent = `${order.delivery_address}, ${order.city} - ${order.pincode}`;
   if (paymentEl) {
-    paymentEl.textContent = order.payment_method === "UPI" ? "UPI / QR on Delivery" : "Cash on Delivery (COD)";
+    if (order.payment_method === "ONLINE") {
+      paymentEl.textContent = "Paid Online (Cashfree PG)";
+    } else if (order.payment_method === "UPI") {
+      paymentEl.textContent = "UPI / QR on Delivery";
+    } else {
+      paymentEl.textContent = "Cash on Delivery (COD)";
+    }
   }
 
   const cleanPin = (order.pincode || "").replace(/\s+/g, "");
