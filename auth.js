@@ -176,21 +176,23 @@ async function syncHeaderAuth() {
         const mobileAuthArea = document.getElementById('mobileAuthArea');
 
         if (session && session.user) {
-            const displayName = session.user.user_metadata?.full_name?.split(' ')[0] || 'Account';
+            const rawName = session.user.user_metadata?.full_name?.split(' ')[0] || 'Account';
+            const displayName = typeof escapeHtml === 'function' ? escapeHtml(rawName) : rawName;
 
-            // 1. Desktop Header Action Button
+            // 1. Desktop Header Action Button (Profile Icon with Active Indicator)
             if (headerAuthArea) {
                 headerAuthArea.innerHTML = `
                     <div class="flex items-center gap-1.5">
-                        <a href="profile.html" class="btn-header-login" title="View My Account & Bookings">
-                            <i class="fa-solid fa-circle-user text-[#0f766e]"></i>
-                            <span>Hi, ${displayName}</span>
+                        <a href="profile.html" class="profile-nav-btn" id="headerProfileBtn" title="Hi, ${displayName} — View Account & Bookings" aria-label="My Account">
+                            <i class="fa-solid fa-circle-user"></i>
+                            <span class="user-active-dot" title="Logged In"></span>
                         </a>
-                        <button onclick="logoutCustomer()" class="p-2 text-slate-400 hover:text-red-500 transition text-sm" title="Log Out">
+                        <button type="button" id="headerLogoutBtn" class="p-2 text-slate-400 hover:text-red-500 transition text-sm" title="Log Out" aria-label="Log Out">
                             <i class="fa-solid fa-right-from-bracket"></i>
                         </button>
                     </div>
                 `;
+                document.getElementById('headerLogoutBtn')?.addEventListener('click', logoutCustomer);
             }
 
             // 2. Mobile Navigation Drawer
@@ -199,25 +201,25 @@ async function syncHeaderAuth() {
                     <a href="profile.html" class="mobile-nav-link flex items-center justify-between font-semibold">
                         <span><i class="fa-solid fa-circle-user mr-2 text-[#0f766e]"></i> My Account (${displayName})</span>
                     </a>
-                    <button onclick="logoutCustomer()" class="mobile-nav-link text-left text-red-600 font-semibold w-full flex items-center">
+                    <button type="button" id="mobileLogoutBtn" class="mobile-nav-link text-left text-red-600 font-semibold w-full flex items-center">
                         <i class="fa-solid fa-right-from-bracket mr-2"></i> Log Out
                     </button>
                 `;
+                document.getElementById('mobileLogoutBtn')?.addEventListener('click', logoutCustomer);
             }
         } else {
-            // Unauthenticated Guest Visitor
+            // Unauthenticated Guest Visitor (Profile Symbol Icon Button)
             if (headerAuthArea) {
                 headerAuthArea.innerHTML = `
-                    <a href="login.html" class="btn-header-login">
-                        <i class="fa-solid fa-arrow-right-to-bracket text-[#0f766e]"></i>
-                        <span>Login</span>
+                    <a href="login.html" class="profile-nav-btn" id="headerProfileBtn" title="Account / Login" aria-label="Account or Login">
+                        <i class="fa-solid fa-circle-user"></i>
                     </a>
                 `;
             }
             if (mobileAuthArea) {
                 mobileAuthArea.innerHTML = `
                     <a href="login.html" class="mobile-nav-link flex items-center gap-2 font-semibold text-[#0f766e]">
-                        <i class="fa-solid fa-arrow-right-to-bracket"></i> Login / Sign Up
+                        <i class="fa-solid fa-circle-user"></i> Login / Sign Up
                     </a>
                 `;
             }
