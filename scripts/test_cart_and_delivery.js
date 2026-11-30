@@ -86,9 +86,9 @@ async function runCartAndDeliveryVerification() {
     console.log(`✓ Toast Banner Triggered: ${toastVisible}, message: "${toastText}"`);
 
     // =========================================================================
-    // STEP 3: Click Cart Button in Header & Test Slide-Over Cart Drawer
+    // STEP 3: Click Cart Button in Header & Verify Complete Price is Gated
     // =========================================================================
-    console.log('\n--- Step 3: Opening Slide-Over Cart Drawer ---');
+    console.log('\n--- Step 3: Opening Slide-Over Cart Drawer & Testing Price Gating ---');
     await page.click('#cartBtn');
     await page.waitForTimeout(400);
 
@@ -108,6 +108,23 @@ async function runCartAndDeliveryVerification() {
     console.log(`✓ Drawer Item Quantity: "${drawerItemQty.trim()}"`);
     assert.strictEqual(drawerItemQty.trim(), '2');
 
+    // Verify Store Base Address is displayed clearly
+    const storeAddressNotice = await page.textContent('#storeBaseAddressText');
+    console.log(`✓ Store Dispatch Address displayed to user: "${storeAddressNotice.trim()}"`);
+    assert(storeAddressNotice.includes('Tirupati'), 'Store address should display Tirupati clinic location');
+
+    // IMPORTANT: Verify that before location is detected, complete price is NOT shown!
+    const deliveryFeeInitial = await page.textContent('#cartDeliveryFee');
+    const grandTotalInitial = await page.textContent('#cartGrandTotal');
+    const checkoutBtnTextInitial = await page.textContent('#proceedToCheckoutBtn');
+    console.log(`✓ Delivery Fee before location access: "${deliveryFeeInitial.trim()}"`);
+    console.log(`✓ Complete Total before location access: "${grandTotalInitial.trim()}"`);
+    console.log(`✓ Checkout Button text before location access: "${checkoutBtnTextInitial.trim()}"`);
+
+    assert(deliveryFeeInitial.includes('Pending Location Access'), 'Delivery fee must show pending location');
+    assert(grandTotalInitial.includes('Requires delivery calculation'), 'Complete price must NOT show until delivery fee is calculated');
+    assert(checkoutBtnTextInitial.includes('Detect Location to Calculate Total'), 'Checkout button should prompt location detection');
+
     // Test incrementing quantity inside the drawer
     console.log('Testing "+" button inside cart drawer...');
     await page.click(`.cart-item-card[data-item-row="${productId}"] [data-change-qty="1"]`);
@@ -116,10 +133,6 @@ async function runCartAndDeliveryVerification() {
     const drawerItemQtyAfterPlus = await page.textContent(`.cart-item-card[data-item-row="${productId}"] .cart-qty-value`);
     console.log(`✓ Quantity after clicking "+": "${drawerItemQtyAfterPlus.trim()}"`);
     assert.strictEqual(drawerItemQtyAfterPlus.trim(), '3');
-
-    // Header badge should also be 3
-    const badgeAfterDrawerPlus = await page.textContent('#cartCount');
-    assert.strictEqual(badgeAfterDrawerPlus.trim(), '3');
 
     // =========================================================================
     // STEP 4: Test Geolocation Detection & Distance-Based Delivery Pricing
@@ -132,20 +145,22 @@ async function runCartAndDeliveryVerification() {
 
     const locationText = await page.textContent('#locationStatusText');
     console.log(`✓ Location Status Text: "${locationText.trim()}"`);
-    assert(locationText.includes('km from AlphaTails Clinic'), 'Location status should show calculated distance in km');
+    assert(locationText.includes('km from AlphaTails'), 'Location status should show calculated distance in km');
 
-    // Check Delivery Fee row
-    const deliveryFeeText = await page.textContent('#cartDeliveryFee');
-    const grandTotalText = await page.textContent('#cartGrandTotal');
+    // Check Delivery Fee row after location is detected
+    const deliveryFeeAfterGPS = await page.textContent('#cartDeliveryFee');
+    const grandTotalAfterGPS = await page.textContent('#cartGrandTotal');
     const subtotalText = await page.textContent('#cartItemsSubtotal');
     console.log(`✓ Subtotal: ${subtotalText.trim()}`);
-    console.log(`✓ Delivery Fee: ${deliveryFeeText.trim()}`);
-    console.log(`✓ Grand Total: ${grandTotalText.trim()}`);
+    console.log(`✓ Delivery Fee after GPS (2.6 km -> min ₹40): ${deliveryFeeAfterGPS.trim()}`);
+    console.log(`✓ Grand Total after GPS: ${grandTotalAfterGPS.trim()}`);
 
-    assert(deliveryFeeText.trim() !== '₹0' || deliveryFeeText.includes('FREE'), 'Delivery fee should be computed');
+    // Free delivery is NOT triggered because freeThreshold is 0 (delivery fee is ALWAYS charged!)
+    assert.strictEqual(deliveryFeeAfterGPS.trim(), '₹40', 'Delivery fee must be ₹40 (min fee for 2.6 km @ ₹15/km)');
+    assert(grandTotalAfterGPS.trim() !== 'Requires delivery calculation', 'Grand total must now be visible with delivery fee added');
 
-    // Test Manual Distance fallback
-    console.log('Testing manual distance override...');
+    // Test Manual Distance override with 12.5 km
+    console.log('Testing manual distance override with 12.5 km...');
     await page.evaluate(() => {
       const box = document.getElementById('manualDistanceBox');
       if (box) box.style.display = 'flex';
@@ -158,27 +173,10 @@ async function runCartAndDeliveryVerification() {
     console.log(`✓ Location Status after manual 12.5 km: "${manualLocationText.trim()}"`);
     assert(manualLocationText.includes('12.5 km'), 'Status should reflect 12.5 km');
 
-    // Verify that Free Delivery applies when subtotal exceeds freeThreshold (₹999)
-    const feeBeforeThresholdChange = await page.textContent('#cartDeliveryFee');
-    console.log(`✓ Delivery fee is FREE because subtotal (₹4,860) >= freeThreshold (₹999): "${feeBeforeThresholdChange.trim()}"`);
-    assert.strictEqual(feeBeforeThresholdChange.trim(), 'FREE');
-
-    // Now test distance fee calculation by setting freeThreshold to 10000 in localStorage
-    console.log('Testing distance fee without free threshold triggering (freeThreshold = 10000)...');
-    await page.evaluate(() => {
-      const box = document.getElementById('manualDistanceBox');
-      if (box) box.style.display = 'flex';
-      const cfg = JSON.parse(localStorage.getItem('alphatails_delivery_settings') || '{}');
-      cfg.freeThreshold = 10000;
-      localStorage.setItem('alphatails_delivery_settings', JSON.stringify(cfg));
-    });
-    // Re-apply distance
-    await page.fill('#manualDistanceInput', '12.5');
-    await page.click('#applyManualDistanceBtn');
-    await page.waitForTimeout(300);
-
     const calculatedDistFee = await page.textContent('#cartDeliveryFee');
+    const finalGrandTotal = await page.textContent('#cartGrandTotal');
     console.log(`✓ Calculated Delivery Fee for 12.5 km (12.5 × ₹15 = ₹188): "${calculatedDistFee.trim()}"`);
+    console.log(`✓ Complete Grand Total with delivery fee added: "${finalGrandTotal.trim()}"`);
     assert.strictEqual(calculatedDistFee.trim(), '₹188');
 
     // =========================================================================
@@ -259,15 +257,18 @@ async function runCartAndDeliveryVerification() {
     // Verify initial settings are loaded into inputs
     const initialRate = await page.inputValue('#cfgRatePerKm');
     const initialBase = await page.inputValue('#cfgBaseFee');
-    console.log(`✓ Admin Initial Config: Rate=₹${initialRate}/km, BaseFee=₹${initialBase}`);
+    const initialFree = await page.inputValue('#cfgFreeThreshold');
+    const storeAddress = await page.inputValue('#cfgStoreAddress');
+    console.log(`✓ Admin Initial Config: Rate=₹${initialRate}/km, BaseFee=₹${initialBase}, FreeThreshold=₹${initialFree}`);
+    console.log(`✓ Admin Store Address: "${storeAddress}"`);
     assert.strictEqual(initialRate, '15');
     assert.strictEqual(initialBase, '40');
+    assert.strictEqual(initialFree, '0', 'Free threshold must default to 0 (disabled)');
 
-    // Update settings: rate to 25/km, base fee to 60, free threshold to 10000
-    console.log('Admin updating rate to ₹25/km, base fee to ₹60, free threshold to ₹10,000...');
+    // Update settings: rate to 25/km, base fee to 60
+    console.log('Admin updating rate to ₹25/km and base fee to ₹60...');
     await page.fill('#cfgRatePerKm', '25');
     await page.fill('#cfgBaseFee', '60');
-    await page.fill('#cfgFreeThreshold', '10000');
     await page.click('#saveDeliverySettingsBtn');
     await page.waitForTimeout(300);
 

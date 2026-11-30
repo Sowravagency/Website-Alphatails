@@ -9,10 +9,11 @@ let dynamicProducts = [];
 const DEFAULT_DELIVERY_CONFIG = {
   ratePerKm: 15,          // ₹15 per km
   baseFee: 40,            // ₹40 minimum delivery charge
-  freeThreshold: 999,     // Free delivery on orders >= ₹999
-  storeLat: 13.6288,      // AlphaTails Pet Clinic, Tirupati
+  freeThreshold: 0,       // 0 = Disabled by default (delivery fee is ALWAYS charged based on KM)
+  storeLat: 13.6288,      // AlphaTails Pet Clinic, Tirupati (13.6288° N, 79.4192° E)
   storeLon: 79.4192,
-  storeName: "AlphaTails Clinic, Tirupati",
+  storeAddress: "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502",
+  storeName: "AlphaTails Pet Clinic & Store (Tirupati)",
   maxRadiusKm: 50
 };
 
@@ -64,20 +65,21 @@ function computeDeliveryDetails(subtotal) {
   const cfg = getDeliveryConfig();
   
   if (cartItems.length === 0) {
-    return { fee: 0, distanceKm: 0, isFree: false, note: "Cart empty" };
+    return { fee: 0, distanceKm: 0, isCalculated: false, isFree: false, note: "Cart empty" };
   }
 
-  // Free delivery check
+  // Free delivery check (ONLY active if admin explicitly sets freeThreshold > 0)
   if (cfg.freeThreshold > 0 && subtotal >= cfg.freeThreshold) {
     return {
       fee: 0,
       distanceKm: customerLocation.distanceKm || 0,
+      isCalculated: true,
       isFree: true,
       note: `FREE Delivery (Orders over ₹${cfg.freeThreshold})`
     };
   }
 
-  // If distance is known
+  // If distance is known (either detected via GPS or entered manually)
   if (customerLocation.distanceKm !== null && customerLocation.distanceKm !== undefined) {
     const km = Math.max(0.1, customerLocation.distanceKm);
     const calculatedFee = Math.round(km * cfg.ratePerKm);
@@ -85,17 +87,19 @@ function computeDeliveryDetails(subtotal) {
     return {
       fee: finalFee,
       distanceKm: km,
+      isCalculated: true,
       isFree: false,
       note: `${km} km @ ₹${cfg.ratePerKm}/km (Min ₹${cfg.baseFee})`
     };
   }
 
-  // Default base fee when distance is not yet determined
+  // Delivery distance is NOT yet determined: do not assume a fee and do NOT show complete price!
   return {
-    fee: cfg.baseFee,
+    fee: null,
     distanceKm: null,
+    isCalculated: false,
     isFree: false,
-    note: `Base Fee ₹${cfg.baseFee} (Detect GPS for exact distance)`
+    note: `Location access required to calculate delivery fee`
   };
 }
 
@@ -121,12 +125,22 @@ const toggleManualDistanceLink = document.getElementById("toggleManualDistanceLi
 
 // Initialize on DOM Ready
 document.addEventListener("DOMContentLoaded", async () => {
+  updateStoreAddressUI();
   loadSavedCustomerLocation();
   loadCartFromStorage();
   await fetchProductsFromSupabase();
   setupEventListeners();
   updateCartUI();
 });
+
+// Update Store Dispatch Address display in location card
+function updateStoreAddressUI() {
+  const cfg = getDeliveryConfig();
+  const el = document.getElementById("storeBaseAddressText");
+  if (el) {
+    el.textContent = `${cfg.storeName}, ${cfg.storeAddress} (Coordinates: ${cfg.storeLat}° N, ${cfg.storeLon}° E)`;
+  }
+}
 
 // Load any previously saved location
 function loadSavedCustomerLocation() {
@@ -479,28 +493,51 @@ function updateCartUI() {
   // Subtotal & Delivery Calculation
   const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
   const delivery = computeDeliveryDetails(subtotal);
-  const grandTotal = subtotal + delivery.fee;
 
   if (cartItemsSubtotal) cartItemsSubtotal.textContent = `₹${subtotal.toLocaleString('en-IN')}`;
 
-  if (cartDistanceRateInfo) {
-    if (delivery.distanceKm) {
+  if (delivery.isCalculated) {
+    // Delivery fee is calculated and added out: now show full grand total!
+    const grandTotal = subtotal + delivery.fee;
+
+    if (cartDistanceRateInfo) {
       cartDistanceRateInfo.textContent = `Delivery (${delivery.distanceKm} km):`;
-    } else {
-      cartDistanceRateInfo.textContent = `Delivery (Base Fee):`;
     }
-  }
 
-  if (cartDeliveryFee) {
-    if (delivery.isFree) {
-      cartDeliveryFee.innerHTML = `<span class="cart-free-tag">FREE</span>`;
-    } else {
-      cartDeliveryFee.textContent = `₹${delivery.fee}`;
+    if (cartDeliveryFee) {
+      if (delivery.isFree) {
+        cartDeliveryFee.innerHTML = `<span class="cart-free-tag">FREE</span>`;
+      } else {
+        cartDeliveryFee.textContent = `₹${delivery.fee}`;
+      }
     }
-  }
 
-  if (cartGrandTotal) {
-    cartGrandTotal.textContent = `₹${grandTotal.toLocaleString('en-IN')}`;
+    if (cartGrandTotal) {
+      cartGrandTotal.textContent = `₹${grandTotal.toLocaleString('en-IN')}`;
+    }
+
+    if (proceedToCheckoutBtn) {
+      proceedToCheckoutBtn.innerHTML = `Proceed to Instant Checkout <i class="fa-solid fa-arrow-right"></i>`;
+      proceedToCheckoutBtn.classList.remove('btn-location-needed');
+    }
+  } else {
+    // Delivery fee is not yet calculated: DO NOT show complete price until delivery fee is added!
+    if (cartDistanceRateInfo) {
+      cartDistanceRateInfo.textContent = `Delivery Fee:`;
+    }
+
+    if (cartDeliveryFee) {
+      cartDeliveryFee.innerHTML = `<span class="text-amber-800 bg-amber-50 px-2 py-0.5 rounded text-[11px] font-bold border border-amber-200">Pending Location Access</span>`;
+    }
+
+    if (cartGrandTotal) {
+      cartGrandTotal.innerHTML = `<span class="text-xs text-slate-500 font-semibold italic">Requires delivery calculation</span>`;
+    }
+
+    if (proceedToCheckoutBtn) {
+      proceedToCheckoutBtn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect Location to Calculate Total`;
+      proceedToCheckoutBtn.classList.add('btn-location-needed');
+    }
   }
 }
 
@@ -788,11 +825,26 @@ function openOrderModal() {
     return;
   }
 
+  const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
+  const delivery = computeDeliveryDetails(subtotal);
+
+  // Gating: Require delivery fee calculation before opening checkout!
+  if (!delivery.isCalculated) {
+    showShopToast("📍 Location required: Please click 'Detect Location' or enter your distance to calculate delivery fee before checkout.");
+    const card = document.querySelector('.cart-delivery-card');
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.style.borderColor = '#0f766e';
+      card.style.boxShadow = '0 0 0 3px rgba(15, 118, 110, 0.25)';
+      setTimeout(() => { card.style.boxShadow = ''; }, 1600);
+    }
+    requestCustomerLocation();
+    return;
+  }
+
   // Close drawer
   toggleCartDrawer(false);
 
-  const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
-  const delivery = computeDeliveryDetails(subtotal);
   const grandTotal = subtotal + delivery.fee;
 
   const modalProductInfo = document.getElementById("modalProductInfo");

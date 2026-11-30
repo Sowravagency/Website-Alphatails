@@ -1236,6 +1236,15 @@ body {
   transform: translateY(-1px);
 }
 
+.cart-checkout-btn.btn-location-needed {
+  background: #0284c7 !important;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25) !important;
+}
+
+.cart-checkout-btn.btn-location-needed:hover {
+  background: #0369a1 !important;
+}
+
 /* Product Card In-Cart Quantity Indicator */
 .product-in-cart-indicator {
   display: inline-flex;

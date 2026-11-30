@@ -203,8 +203,19 @@
             <i class="fa-solid fa-crosshairs"></i> Detect Location
           </button>
         </div>
+
+        <!-- Store Dispatch Address Notice -->
+        <div class="bg-white/80 p-2.5 rounded-lg border border-teal-200 mb-2">
+          <div class="text-[11px] font-bold text-teal-900 flex items-center gap-1.5">
+            <i class="fa-solid fa-store"></i> <span>Store Dispatch Location:</span>
+          </div>
+          <p id="storeBaseAddressText" class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+            AlphaTails Pet Clinic, Air Bypass Road, Tirupati, Andhra Pradesh (Coordinates: 13.6288° N, 79.4192° E)
+          </p>
+        </div>
+
         <div id="locationStatusText" class="location-status-box">
-          Detect your GPS location to calculate exact distance and delivery fee from AlphaTails Clinic.
+          <span class="text-amber-800 font-medium">📍 Please detect your location or enter distance to compute delivery fee.</span>
         </div>
         <div id="manualDistanceBox" class="mt-2 text-xs flex items-center gap-2" style="display: none;">
           <input type="number" id="manualDistanceInput" min="0.1" max="200" step="0.1" placeholder="Enter km (e.g. 5.5)" class="w-32 px-2 py-1 text-xs border border-teal-300 rounded-md bg-white">
@@ -221,15 +232,15 @@
         <strong id="cartItemsSubtotal">₹0</strong>
       </div>
       <div class="cart-bill-row">
-        <span id="cartDistanceRateInfo">Delivery (Distance Calc):</span>
-        <span id="cartDeliveryFee">₹0</span>
+        <span id="cartDistanceRateInfo">Delivery:</span>
+        <span id="cartDeliveryFee">Pending location access</span>
       </div>
       <div class="cart-bill-row total-row">
         <span>Grand Total Payable:</span>
-        <strong id="cartGrandTotal">₹0</strong>
+        <strong id="cartGrandTotal">Pending delivery calculation</strong>
       </div>
-      <button id="proceedToCheckoutBtn" class="cart-checkout-btn" type="button">
-        Proceed to Instant Checkout <i class="fa-solid fa-arrow-right"></i>
+      <button id="proceedToCheckoutBtn" class="cart-checkout-btn btn-location-needed" type="button">
+        <i class="fa-solid fa-location-crosshairs"></i> Detect Location to Calculate Total
       </button>
     </div>
   </aside>

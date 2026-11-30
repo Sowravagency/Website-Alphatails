@@ -1927,10 +1927,11 @@ async function quickBlockSlot(dateStr, slotTime) {
 const DEFAULT_DELIVERY_SETTINGS = {
     ratePerKm: 15,          // ₹15 per km
     baseFee: 40,            // ₹40 minimum delivery charge
-    freeThreshold: 999,     // Free delivery on orders >= ₹999
-    storeLat: 13.6288,      // AlphaTails Pet Clinic, Tirupati
+    freeThreshold: 0,       // 0 = Disabled by default (delivery fee is ALWAYS charged based on KM)
+    storeLat: 13.6288,      // AlphaTails Pet Clinic, Tirupati (13.6288° N, 79.4192° E)
     storeLon: 79.4192,
-    storeName: "AlphaTails Clinic, Tirupati",
+    storeAddress: "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502",
+    storeName: "AlphaTails Pet Clinic & Store (Tirupati)",
     maxRadiusKm: 50
 };
 
@@ -1976,14 +1977,16 @@ function populateDeliverySettingsForm() {
     const baseEl = document.getElementById('cfgBaseFee');
     const freeEl = document.getElementById('cfgFreeThreshold');
     const storeNameEl = document.getElementById('cfgStoreName');
+    const storeAddressEl = document.getElementById('cfgStoreAddress');
     const latEl = document.getElementById('cfgStoreLat');
     const lonEl = document.getElementById('cfgStoreLon');
     const maxRadiusEl = document.getElementById('cfgMaxRadiusKm');
 
     if (rateEl) rateEl.value = s.ratePerKm;
     if (baseEl) baseEl.value = s.baseFee;
-    if (freeEl) freeEl.value = s.freeThreshold;
-    if (storeNameEl) storeNameEl.value = s.storeName || "AlphaTails Clinic, Tirupati";
+    if (freeEl) freeEl.value = s.freeThreshold ?? 0;
+    if (storeNameEl) storeNameEl.value = s.storeName || "AlphaTails Pet Clinic & Store (Tirupati)";
+    if (storeAddressEl) storeAddressEl.value = s.storeAddress || "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502";
     if (latEl) latEl.value = s.storeLat;
     if (lonEl) lonEl.value = s.storeLon;
     if (maxRadiusEl) maxRadiusEl.value = s.maxRadiusKm || 50;
@@ -1995,7 +1998,8 @@ async function handleDeliverySettingsSubmit(e) {
     const ratePerKm = parseFloat(document.getElementById('cfgRatePerKm')?.value) || 15;
     const baseFee = parseFloat(document.getElementById('cfgBaseFee')?.value) || 40;
     const freeThreshold = parseFloat(document.getElementById('cfgFreeThreshold')?.value) || 0;
-    const storeName = document.getElementById('cfgStoreName')?.value.trim() || "AlphaTails Clinic, Tirupati";
+    const storeName = document.getElementById('cfgStoreName')?.value.trim() || "AlphaTails Pet Clinic & Store (Tirupati)";
+    const storeAddress = document.getElementById('cfgStoreAddress')?.value.trim() || "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502";
     const storeLat = parseFloat(document.getElementById('cfgStoreLat')?.value) || 13.6288;
     const storeLon = parseFloat(document.getElementById('cfgStoreLon')?.value) || 79.4192;
     const maxRadiusKm = parseFloat(document.getElementById('cfgMaxRadiusKm')?.value) || 50;
@@ -2005,6 +2009,7 @@ async function handleDeliverySettingsSubmit(e) {
         baseFee,
         freeThreshold,
         storeName,
+        storeAddress,
         storeLat,
         storeLon,
         maxRadiusKm,
