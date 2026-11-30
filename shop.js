@@ -7,22 +7,67 @@ let dynamicProducts = [];
 
 // Default AlphaTails Delivery & Location Settings (Tirupati Base Clinic)
 const DEFAULT_DELIVERY_CONFIG = {
-  ratePerKm: 15,          // ₹15 per km
+  ratePerKm: 15,
   baseFee: 40,            // ₹40 minimum delivery charge
-  freeThreshold: 0,       // 0 = Disabled by default (delivery fee is ALWAYS charged based on KM)
-  storeLat: 13.6288,      // AlphaTails Pet Clinic, Tirupati (13.6288° N, 79.4192° E)
+  freeThreshold: 0,       // 0 = Disabled by default
+  storeLat: 13.6288,      // AlphaTails Main Clinic, Tirupati (13.6288° N, 79.4192° E)
   storeLon: 79.4192,
   storeAddress: "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502",
-  storeName: "AlphaTails Pet Clinic & Store (Tirupati)",
+  storeName: "AlphaTails Main Clinic",
   maxRadiusKm: 50
 };
+
+// 5 Default Tirupati Dispatch Hubs
+const DEFAULT_DISPATCH_LOCATIONS = [
+  {
+    id: "hub-1",
+    name: "AlphaTails Main Clinic",
+    lat: 13.6288,
+    lon: 79.4192,
+    address: "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502",
+    active: true
+  },
+  {
+    id: "hub-2",
+    name: "AlphaTails Hub 2 Balaji Colony",
+    lat: 13.6395,
+    lon: 79.4260,
+    address: "Balaji Colony, Tirupati, Andhra Pradesh 517501",
+    active: true
+  },
+  {
+    id: "hub-3",
+    name: "AlphaTails Hub 3 Renigunta",
+    lat: 13.6510,
+    lon: 79.5160,
+    address: "Renigunta Road, Tirupati, Andhra Pradesh 517520",
+    active: true
+  },
+  {
+    id: "hub-4",
+    name: "AlphaTails Hub 4 Chandragiri",
+    lat: 13.5850,
+    lon: 79.3170,
+    address: "Chandragiri Main Rd, Tirupati, Andhra Pradesh 517101",
+    active: true
+  },
+  {
+    id: "hub-5",
+    name: "AlphaTails Hub 5 Karakambadi",
+    lat: 13.6620,
+    lon: 79.4480,
+    address: "Karakambadi Road, Tirupati, Andhra Pradesh 517507",
+    active: true
+  }
+];
 
 // Customer Location State
 let customerLocation = {
   lat: null,
   lon: null,
   distanceKm: null,
-  isManual: false
+  isManual: false,
+  assignedStore: null
 };
 
 function escapeHtml(str) {
@@ -35,7 +80,7 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
-// Fetch Admin Delivery Configuration from LocalStorage or Supabase
+// Fetch Admin Delivery Configuration from LocalStorage
 function getDeliveryConfig() {
   try {
     const saved = localStorage.getItem('alphatails_delivery_settings');
@@ -48,6 +93,73 @@ function getDeliveryConfig() {
   return DEFAULT_DELIVERY_CONFIG;
 }
 
+// Fetch Active Dispatch Locations from LocalStorage (with fallback to 5 default hubs)
+function getDispatchLocations() {
+  try {
+    const saved = localStorage.getItem('alphatails_dispatch_locations');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((item, idx) => ({
+          id: item.id || `hub-${idx + 1}`,
+          name: item.name || `AlphaTails Hub ${idx + 1}`,
+          lat: Number(item.lat !== undefined ? item.lat : (item.latitude !== undefined ? item.latitude : 13.6288)),
+          lon: Number(item.lon !== undefined ? item.lon : (item.lng !== undefined ? item.lng : (item.longitude !== undefined ? item.longitude : 79.4192))),
+          address: item.address || "Tirupati, Andhra Pradesh",
+          active: item.active !== undefined ? Boolean(item.active) : (item.status !== undefined ? item.status === 'active' : true),
+          hasStock: item.hasStock !== undefined ? Boolean(item.hasStock) : (item.stock !== undefined ? Boolean(item.stock) : true),
+          inventory: item.inventory || null,
+          outOfStockProducts: Array.isArray(item.outOfStockProducts) ? item.outOfStockProducts : (Array.isArray(item.out_of_stock) ? item.out_of_stock : [])
+        }));
+      }
+    }
+  } catch (err) {
+    console.warn('Error reading dispatch locations:', err);
+  }
+  return DEFAULT_DISPATCH_LOCATIONS;
+}
+
+// Check if a store has inventory/stock for current cart items
+function storeHasProductStock(store, cart) {
+  if (store.active === false || store.status === 'inactive') return false;
+  if (store.hasStock === false || store.stock === false || store.out_of_stock === true) return false;
+
+  if (cart && cart.length > 0) {
+    const oos = store.outOfStockProducts || store.out_of_stock_products || store.oosProducts;
+    if (Array.isArray(oos) && oos.length > 0) {
+      if (cart.some(item => oos.includes(item.id))) return false;
+    }
+    if (store.inventory && typeof store.inventory === 'object') {
+      const allAvailable = cart.every(item => {
+        const inStock = store.inventory[item.id];
+        return inStock === undefined || Number(inStock) >= (Number(item.qty) || 1);
+      });
+      if (!allAvailable) return false;
+    }
+  }
+  return true;
+}
+
+// Find Nearest Active Store that has Product Stock
+function findNearestStore(lat, lon, cart = cartItems) {
+  const allStores = getDispatchLocations();
+  const activeStores = allStores.filter(s => s.active !== false && s.status !== 'inactive');
+  const pool = activeStores.length > 0 ? activeStores : allStores;
+
+  const withDist = pool.map(s => ({
+    ...s,
+    distanceKm: calculateDistanceKm(lat, lon, s.lat, s.lon)
+  }));
+
+  // Filter stores that have stock for the customer's cart
+  const withStock = withDist.filter(s => storeHasProductStock(s, cart));
+  const candidatePool = withStock.length > 0 ? withStock : withDist;
+
+  // Minimum distance store
+  candidatePool.sort((a, b) => a.distanceKm - b.distanceKm);
+  return candidatePool[0] || withDist[0];
+}
+
 // Haversine Distance Formula (calculates distance in km between two GPS coordinates)
 function calculateDistanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371; // Earth's mean radius in km
@@ -58,6 +170,13 @@ function calculateDistanceKm(lat1, lon1, lat2, lon2) {
             Math.sin(dLon / 2) * Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c * 10) / 10; // 1 decimal place precision
+}
+
+// Mobile Device / Viewport Detection
+function isMobileView() {
+  const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
+  const isMobileUA = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  return isNarrow || isMobileUA;
 }
 
 // Calculate Delivery Fee based on distance and items subtotal
@@ -89,7 +208,7 @@ function computeDeliveryDetails(subtotal) {
       distanceKm: km,
       isCalculated: true,
       isFree: false,
-      note: `${km} km @ ₹${cfg.ratePerKm}/km (Min ₹${cfg.baseFee})`
+      note: `Delivery Fee: ₹${finalFee}`
     };
   }
 
@@ -125,11 +244,13 @@ const toggleManualDistanceLink = document.getElementById("toggleManualDistanceLi
 
 // Initialize on DOM Ready
 document.addEventListener("DOMContentLoaded", async () => {
+  setupEventListeners();
   updateStoreAddressUI();
   loadSavedCustomerLocation();
   loadCartFromStorage();
+  updateCartUI();
   await fetchProductsFromSupabase();
-  setupEventListeners();
+  renderProducts();
   updateCartUI();
 });
 
@@ -137,8 +258,23 @@ document.addEventListener("DOMContentLoaded", async () => {
 function updateStoreAddressUI() {
   const cfg = getDeliveryConfig();
   const el = document.getElementById("storeBaseAddressText");
-  if (el) {
-    el.textContent = `${cfg.storeName}, ${cfg.storeAddress} (Coordinates: ${cfg.storeLat}° N, ${cfg.storeLon}° E)`;
+  const nearestNotice = document.getElementById("nearestHubNotice");
+  const nearestText = document.getElementById("nearestHubText");
+  if (!el) return;
+
+  if (customerLocation && customerLocation.assignedStore) {
+    const hub = customerLocation.assignedStore;
+    const distText = `${hub.distanceKm} km away`;
+    el.textContent = `🏥 Dispatching from nearest hub: ${hub.name} (${distText}) — ${hub.address}`;
+    if (nearestNotice && nearestText) {
+      nearestNotice.classList.remove("hidden");
+      nearestText.textContent = `🏥 Dispatching from nearest hub: ${hub.name} (${distText})`;
+    }
+  } else {
+    el.textContent = `AlphaTails Pet Clinic & Multi-Hub Network, Tirupati (Detect location to select nearest hub)`;
+    if (nearestNotice) {
+      nearestNotice.classList.add("hidden");
+    }
   }
 }
 
@@ -150,6 +286,26 @@ function loadSavedCustomerLocation() {
       const parsed = JSON.parse(saved);
       if (parsed && typeof parsed.distanceKm === 'number') {
         customerLocation = parsed;
+        // Recompute nearest store if lat/lon are available to reflect any hub changes
+        if (customerLocation.lat !== null && customerLocation.lon !== null && customerLocation.lat !== undefined) {
+          const nearest = findNearestStore(customerLocation.lat, customerLocation.lon, cartItems);
+          customerLocation.assignedStore = {
+            id: nearest.id,
+            name: nearest.name,
+            address: nearest.address,
+            distanceKm: nearest.distanceKm
+          };
+          customerLocation.distanceKm = nearest.distanceKm;
+        } else if (!customerLocation.assignedStore) {
+          const defaultStore = (getDispatchLocations().find(s => s.active !== false) || DEFAULT_DISPATCH_LOCATIONS[0]);
+          customerLocation.assignedStore = {
+            id: defaultStore.id,
+            name: defaultStore.name,
+            address: defaultStore.address,
+            distanceKm: customerLocation.distanceKm
+          };
+        }
+        updateStoreAddressUI();
         updateLocationStatusUI();
       }
     }
@@ -501,7 +657,7 @@ function updateCartUI() {
     const grandTotal = subtotal + delivery.fee;
 
     if (cartDistanceRateInfo) {
-      cartDistanceRateInfo.textContent = `Delivery (${delivery.distanceKm} km):`;
+      cartDistanceRateInfo.textContent = `Delivery Fee:`;
     }
 
     if (cartDeliveryFee) {
@@ -517,7 +673,7 @@ function updateCartUI() {
     }
 
     if (proceedToCheckoutBtn) {
-      proceedToCheckoutBtn.innerHTML = `Proceed to Instant Checkout <i class="fa-solid fa-arrow-right"></i>`;
+      proceedToCheckoutBtn.innerHTML = `Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>`;
       proceedToCheckoutBtn.classList.remove('btn-location-needed');
     }
   } else {
@@ -535,8 +691,13 @@ function updateCartUI() {
     }
 
     if (proceedToCheckoutBtn) {
-      proceedToCheckoutBtn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect Location to Calculate Total`;
-      proceedToCheckoutBtn.classList.add('btn-location-needed');
+      if (isMobileView()) {
+        proceedToCheckoutBtn.innerHTML = `Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>`;
+        proceedToCheckoutBtn.classList.remove('btn-location-needed');
+      } else {
+        proceedToCheckoutBtn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect Location to Calculate Total`;
+        proceedToCheckoutBtn.classList.add('btn-location-needed');
+      }
     }
   }
 }
@@ -576,15 +737,21 @@ function requestCustomerLocation() {
     position => {
       const userLat = position.coords.latitude;
       const userLon = position.coords.longitude;
-      const cfg = getDeliveryConfig();
 
-      const distance = calculateDistanceKm(userLat, userLon, cfg.storeLat, cfg.storeLon);
+      const nearest = findNearestStore(userLat, userLon, cartItems);
+      const distance = nearest.distanceKm;
 
       customerLocation = {
         lat: userLat,
         lon: userLon,
         distanceKm: distance,
-        isManual: false
+        isManual: false,
+        assignedStore: {
+          id: nearest.id,
+          name: nearest.name,
+          address: nearest.address,
+          distanceKm: distance
+        }
       };
 
       try {
@@ -598,9 +765,10 @@ function requestCustomerLocation() {
         detectLocationBtn.innerHTML = `<i class="fa-solid fa-check"></i> Updated`;
       }
 
+      updateStoreAddressUI();
       updateLocationStatusUI();
       updateCartUI();
-      showShopToast(`📍 Delivery location set! Distance: ${distance} km`);
+      showShopToast(`📍 Delivery location set! Distance: ${distance} km (${nearest.name})`);
     },
     error => {
       console.warn("Geolocation permission error:", error.message);
@@ -626,15 +794,35 @@ function requestCustomerLocation() {
 function updateLocationStatusUI() {
   if (!locationStatusText) return;
   const cfg = getDeliveryConfig();
+  const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
+  const delivery = computeDeliveryDetails(subtotal);
+
   if (customerLocation.distanceKm !== null && customerLocation.distanceKm !== undefined) {
+    const hubName = customerLocation.assignedStore?.name || cfg.storeName || "AlphaTails Main Clinic";
+    const hubAddress = customerLocation.assignedStore?.address || cfg.storeAddress || "";
+    const distText = `${customerLocation.distanceKm} km away`;
+
     locationStatusText.innerHTML = `
-      <div class="loc-badge-success">
-        <i class="fa-solid fa-circle-check"></i> <strong>${customerLocation.distanceKm} km</strong> from ${cfg.storeName}
+      <div class="loc-badge-success mb-1">
+        <i class="fa-solid fa-circle-check"></i> 🏥 Dispatching from nearest hub: <strong>${escapeHtml(hubName)}</strong> (${distText})
       </div>
-      <div class="text-xs text-slate-500 mt-0.5">
-        Delivery Rate: ₹${cfg.ratePerKm}/km | Min Fee: ₹${cfg.baseFee}
+      <div class="text-xs font-semibold text-teal-800 mt-1">
+        Delivery Fee: ${delivery.isFree ? '<span class="cart-free-tag">FREE</span>' : `₹${delivery.fee}`}
       </div>
     `;
+
+    const nearestHubNotice = document.getElementById("nearestHubNotice");
+    const nearestHubText = document.getElementById("nearestHubText");
+    if (nearestHubNotice && nearestHubText) {
+      nearestHubNotice.classList.remove("hidden");
+      nearestHubText.textContent = `🏥 Dispatching from nearest hub: ${hubName} (${distText})`;
+    }
+
+    const storeBaseAddressEl = document.getElementById("storeBaseAddressText");
+    if (storeBaseAddressEl) {
+      storeBaseAddressEl.textContent = `🏥 Dispatching from nearest hub: ${hubName} (${distText}) — ${hubAddress}`;
+    }
+
     if (manualDistanceBox) manualDistanceBox.style.display = "none";
   }
 }
@@ -752,17 +940,28 @@ function setupEventListeners() {
         alert("Please enter a valid distance in kilometers (e.g. 4.5)");
         return;
       }
+      const dist = Math.round(km * 10) / 10;
+      const allStores = getDispatchLocations();
+      const defaultStore = allStores.find(s => s.active !== false) || DEFAULT_DISPATCH_LOCATIONS[0];
+
       customerLocation = {
         lat: null,
         lon: null,
-        distanceKm: Math.round(km * 10) / 10,
-        isManual: true
+        distanceKm: dist,
+        isManual: true,
+        assignedStore: {
+          id: defaultStore.id,
+          name: defaultStore.name,
+          address: defaultStore.address,
+          distanceKm: dist
+        }
       };
       try {
         localStorage.setItem('alphatails_customer_loc', JSON.stringify(customerLocation));
       } catch (e) {
         console.warn(e);
       }
+      updateStoreAddressUI();
       updateLocationStatusUI();
       updateCartUI();
       showShopToast(`📍 Delivery distance set to ${customerLocation.distanceKm} km`);
@@ -771,7 +970,7 @@ function setupEventListeners() {
 
   // 10. Proceed to Checkout Button
   if (proceedToCheckoutBtn) {
-    proceedToCheckoutBtn.addEventListener("click", openOrderModal);
+    proceedToCheckoutBtn.addEventListener("click", handleProceedToCheckout);
   }
 
   // 11. Order Modal Controls
@@ -815,6 +1014,38 @@ function setupEventListeners() {
       });
     });
   }
+
+  // 13. Responsive Viewport Listener (keep checkout button UI reactive)
+  window.addEventListener("resize", () => {
+    updateCartUI();
+  });
+}
+
+// Proceed to Checkout Handler (Mobile Redirect to checkout.html vs Desktop Modal)
+function handleProceedToCheckout(e) {
+  if (e) e.preventDefault();
+  loadCartFromStorage();
+  if (cartItems.length === 0) {
+    showShopToast("Please add items to your cart before proceeding to checkout.");
+    return;
+  }
+
+  // Persist current cart and location state so checkout.html can load them immediately
+  try {
+    localStorage.setItem('alphatails_cart', JSON.stringify(cartItems));
+    localStorage.setItem('alphatails_customer_loc', JSON.stringify(customerLocation));
+  } catch (err) {
+    console.warn("Failed saving state before checkout:", err);
+  }
+
+  // Mobile Checkout Navigation
+  if (isMobileView()) {
+    window.location.href = "checkout.html";
+    return;
+  }
+
+  // Desktop Flow
+  openOrderModal();
 }
 
 // Open Checkout Modal
@@ -822,6 +1053,18 @@ function openOrderModal() {
   loadCartFromStorage();
   if (cartItems.length === 0) {
     showShopToast("Please add items to your cart before proceeding to checkout.");
+    return;
+  }
+
+  // If on mobile view, redirect to checkout.html
+  if (isMobileView()) {
+    try {
+      localStorage.setItem('alphatails_cart', JSON.stringify(cartItems));
+      localStorage.setItem('alphatails_customer_loc', JSON.stringify(customerLocation));
+    } catch (err) {
+      console.warn("Failed saving state before checkout:", err);
+    }
+    window.location.href = "checkout.html";
     return;
   }
 
@@ -859,7 +1102,7 @@ function openOrderModal() {
 
   const modalDeliveryTag = document.getElementById("modalDeliveryTag");
   if (modalDeliveryTag) {
-    modalDeliveryTag.textContent = delivery.isFree ? `Delivery: FREE` : `Delivery: ₹${delivery.fee}`;
+    modalDeliveryTag.textContent = delivery.isFree ? `Delivery Fee: FREE` : `Delivery Fee: ₹${delivery.fee}`;
   }
 
   const cTotal = document.getElementById("cTotal");
@@ -934,6 +1177,8 @@ async function handleOrderSubmit(e) {
     payment_method: paymentMethod,
     payment_status: paymentMethod === 'Online' ? 'Paid' : 'Pending',
     order_status: 'Processing',
+    dispatch_store: customerLocation.assignedStore ? customerLocation.assignedStore.name : "AlphaTails Main Clinic",
+    dispatch_store_id: customerLocation.assignedStore ? customerLocation.assignedStore.id : "hub-1",
     created_at: new Date().toISOString()
   };
 

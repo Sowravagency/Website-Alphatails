@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Secure Checkout | AlphaTails Pet Care</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="shop-style.css">
+  <link rel="stylesheet" href="checkout.css">
+</head>
+<body class="checkout-page pet-pattern-bg">
+
+  <!-- ========================================================
+       TOP HEADER
+       ======================================================== -->
+  <header class="checkout-header">
+    <div class="checkout-header-inner">
+      <a href="shop.html" id="backToShopLink" class="back-btn" aria-label="Back to Shop">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Back to Shop</span>
+      </a>
+
+      <a href="index.html" class="checkout-brand-title">
+        <span class="text-teal-700 text-lg">·ᴥ·</span>
+        <span>ALPHATAILS</span>
+      </a>
+
+      <div class="security-badge">
+        <i class="fa-solid fa-lock text-emerald-600"></i>
+        <span>256-bit Secure</span>
+      </div>
+    </div>
+    <!-- Trust Banner -->
+    <div class="bg-teal-50/90 border-t border-b border-teal-100 py-1.5 px-3 text-center text-xs text-teal-800 font-medium flex items-center justify-center gap-2">
+      <i class="fa-solid fa-shield-halved text-teal-600"></i>
+      <span>Secure 256-bit Encrypted Checkout &bull; Official AlphaTails Express Delivery</span>
+    </div>
+  </header>
+
+  <!-- ========================================================
+       MAIN CHECKOUT CONTAINER
+       ======================================================== -->
+  <main class="max-w-xl mx-auto px-4 py-4 w-full">
+
+    <!-- Notification Toast / Alert Box -->
+    <div id="checkoutAlertBox" class="hidden mb-3 p-3 rounded-xl text-xs font-semibold" role="alert"></div>
+
+    <!-- ========================================================
+         SECTION 1: ORDER ITEMS SUMMARY
+         ======================================================== -->
+    <section class="checkout-card" id="orderItemsSection" aria-label="Order Items Summary">
+      <div class="checkout-card-header">
+        <h2 class="checkout-card-title">
+          <i class="fa-solid fa-bag-shopping text-teal-700"></i>
+          <span>Order Items</span>
+        </h2>
+        <span id="itemsCountBadge" class="card-badge">0 items</span>
+      </div>
+
+      <!-- Scrollable list of cart items -->
+      <div id="checkoutItemsContainer" class="divide-y divide-slate-100">
+        <!-- Injected via checkout.js -->
+        <div class="text-center py-6 text-slate-400 text-sm">
+          <i class="fa-solid fa-spinner fa-spin text-teal-600 text-lg mb-2"></i>
+          <p>Loading your cart items...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 2: ASSIGNED DISPATCH BRANCH CARD
+         ======================================================== -->
+    <section class="checkout-card dispatch-hub-card" id="dispatchHubSection" aria-label="Assigned Dispatch Branch">
+      <div class="checkout-card-header">
+        <h2 class="checkout-card-title">
+          <i class="fa-solid fa-store text-teal-700"></i>
+          <span>Assigned Dispatch Branch</span>
+        </h2>
+        <span class="dispatch-badge-pill" id="dispatchStatusPill">
+          <i class="fa-solid fa-circle-check text-teal-700"></i>
+          <span>Nearest Hub</span>
+        </span>
+      </div>
+
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center flex-shrink-0 text-base shadow-sm">
+          <i class="fa-solid fa-truck-fast"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div id="assignedStoreName" class="dispatch-hub-name">AlphaTails Main Clinic</div>
+          <div id="assignedStoreDistanceText" class="text-xs font-bold text-teal-700 mt-0.5">
+            Dispatching from AlphaTails Main Clinic
+          </div>
+          <p id="assignedStoreAddress" class="dispatch-hub-address">
+            Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 3: DELIVERY LOCATION & GPS
+         ======================================================== -->
+    <section class="checkout-card" id="deliveryLocationSection" aria-label="Delivery Location and Customer Details">
+      <div class="checkout-card-header">
+        <h2 class="checkout-card-title">
+          <i class="fa-solid fa-location-dot text-teal-700"></i>
+          <span>Delivery Location &amp; Details</span>
+        </h2>
+        <span class="text-xs text-teal-700 font-semibold" id="locationSyncStatus">GPS Required</span>
+      </div>
+
+      <!-- GPS Detection Button -->
+      <div class="mb-4">
+        <button type="button" id="detectLocationBtn" class="gps-detect-btn">
+          <i class="fa-solid fa-crosshairs text-base" id="detectLocationIcon"></i>
+          <span id="detectLocationBtnText">📍 Detect My Location</span>
+        </button>
+
+        <!-- GPS Status feedback box -->
+        <div id="gpsStatusBox" class="gps-status-indicator gps-status-pending">
+          <i class="fa-solid fa-circle-info"></i>
+          <span id="gpsStatusMessage">Please detect your location to compute distance and fee.</span>
+        </div>
+
+        <!-- Manual Distance Entry Option -->
+        <div class="mt-2 text-right">
+          <button type="button" id="toggleManualDistanceBtn" class="text-xs font-semibold text-teal-700 hover:text-teal-900 underline">
+            Or enter distance manually
+          </button>
+        </div>
+        <div id="manualDistanceInputGroup" class="hidden mt-2 p-2.5 bg-teal-50 rounded-lg border border-teal-200 flex items-center gap-2">
+          <label for="manualKmInput" class="text-xs font-bold text-teal-900 whitespace-nowrap">Distance (KM):</label>
+          <input type="number" id="manualKmInput" min="0.1" max="100" step="0.1" placeholder="e.g. 3.5" class="w-24 px-2 py-1 text-xs border border-teal-300 rounded bg-white">
+          <button type="button" id="applyManualKmBtn" class="px-3 py-1 bg-teal-700 text-white text-xs font-bold rounded hover:bg-teal-800 transition">
+            Apply KM
+          </button>
+        </div>
+      </div>
+
+      <!-- Customer Details Form -->
+      <form id="customerDetailsForm" novalidate>
+        <div class="space-y-3">
+          <div>
+            <label for="customerFullName" class="form-field-label">Full Name *</label>
+            <input type="text" id="customerFullName" class="form-field-input" placeholder="e.g. Rahul Sharma" required autocomplete="name">
+          </div>
+
+          <div>
+            <label for="customerPhone" class="form-field-label">Phone Number *</label>
+            <input type="tel" id="customerPhone" class="form-field-input" placeholder="e.g. +91 98765 43210" required autocomplete="tel">
+          </div>
+
+          <div>
+            <label for="customerAddress" class="form-field-label">Complete Delivery Address *</label>
+            <textarea id="customerAddress" rows="2" class="form-field-input" placeholder="Flat/House No., Apartment name, Street, Landmark..." required autocomplete="street-address"></textarea>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="customerCity" class="form-field-label">City *</label>
+              <input type="text" id="customerCity" class="form-field-input" value="Tirupati" required autocomplete="address-level2">
+            </div>
+            <div>
+              <label for="customerPincode" class="form-field-label">Pincode *</label>
+              <input type="text" id="customerPincode" class="form-field-input" placeholder="517501" required autocomplete="postal-code">
+            </div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- ========================================================
+         SECTION 4: BILL BREAKDOWN
+         ======================================================== -->
+    <section class="checkout-card" id="billBreakdownSection" aria-label="Bill Breakdown">
+      <div class="checkout-card-header">
+        <h2 class="checkout-card-title">
+          <i class="fa-solid fa-receipt text-teal-700"></i>
+          <span>Bill Breakdown</span>
+        </h2>
+        <span class="card-badge">INR (₹)</span>
+      </div>
+
+      <div class="space-y-1">
+        <div class="bill-row">
+          <span>Items Subtotal:</span>
+          <span id="billItemsSubtotal" class="bill-amount-val">₹0</span>
+        </div>
+
+        <div class="bill-row">
+          <span>Delivery Fee:</span>
+          <!-- Show only the calculated delivery fee amount -->
+          <span id="billDeliveryFee" class="bill-amount-val text-teal-800 font-bold">Pending location access</span>
+        </div>
+
+        <div class="bill-row total-row">
+          <span>Total Amount Payable:</span>
+          <span id="billTotalAmount" class="bill-amount-val">Pending delivery calculation</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         SECTION 5: PAYMENT OPTIONS
+         ======================================================== -->
+    <section class="checkout-card" id="paymentOptionsSection" aria-label="Payment Options">
+      <div class="checkout-card-header">
+        <h2 class="checkout-card-title">
+          <i class="fa-solid fa-credit-card text-teal-700"></i>
+          <span>Payment Option</span>
+        </h2>
+        <span class="text-xs text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">Pay on Delivery</span>
+      </div>
+
+      <!-- Payment Method 1: Cash on Delivery -->
+      <div class="payment-card-option active" id="payOptionCOD" data-payment="COD">
+        <div class="payment-radio-circle"></div>
+        <div class="payment-icon-pill">
+          <i class="fa-solid fa-money-bill-wave"></i>
+        </div>
+        <div class="payment-option-text">
+          <div class="payment-option-title">Cash on Delivery (COD)</div>
+          <div class="payment-option-desc">Pay in cash when your pet package arrives</div>
+        </div>
+      </div>
+
+      <!-- Payment Method 2: UPI on Delivery -->
+      <div class="payment-card-option" id="payOptionUPI" data-payment="UPI">
+        <div class="payment-radio-circle"></div>
+        <div class="payment-icon-pill">
+          <i class="fa-solid fa-qrcode"></i>
+        </div>
+        <div class="payment-option-text">
+          <div class="payment-option-title">UPI / QR on Delivery</div>
+          <div class="payment-option-desc">Scan QR via Google Pay, PhonePe, Paytm upon delivery</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================
+       STICKY BOTTOM BAR
+       ======================================================== -->
+  <aside class="sticky-bottom-bar" id="stickyBottomBar" aria-label="Order Action Bar">
+    <div class="sticky-bar-inner">
+      <div class="sticky-price-block">
+        <span class="sticky-price-label">Total Payable</span>
+        <span id="stickyGrandTotal" class="sticky-price-val text-teal-900">Pending</span>
+      </div>
+
+      <button type="button" id="placeOrderBtn" class="sticky-order-btn" disabled>
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="placeOrderBtnText">Confirm &amp; Place Order</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ========================================================
+       ORDER CONFIRMATION OVERLAY (POST-SUBMISSION)
+       ======================================================== -->
+  <div id="confirmationOverlay" class="confirmation-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmationHeading">
+    <div class="conf-check-circle">
+      <i class="fa-solid fa-check"></i>
+    </div>
+    <h1 id="confirmationHeading" class="text-2xl font-extrabold text-slate-900 text-center">Order Confirmed!</h1>
+    <p class="text-xs text-slate-500 text-center mt-1">Thank you for shopping with AlphaTails Pet Care.</p>
+
+    <!-- Receipt Card -->
+    <div class="conf-card">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <span class="text-xs text-slate-500 font-semibold">Order Reference:</span>
+        <span id="confirmOrderRef" class="text-sm font-extrabold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+          ORD-XXXXXX
+        </span>
+      </div>
+
+      <div class="py-2.5 space-y-2">
+        <div class="conf-meta-row">
+          <span class="text-slate-500">Dispatch Branch:</span>
+          <span id="confirmDispatchBranch" class="font-bold text-slate-800">AlphaTails Main Clinic</span>
+        </div>
+        <div class="conf-meta-row">
+          <span class="text-slate-500">Delivery Address:</span>
+          <span id="confirmDeliveryAddress" class="font-medium text-slate-800 text-right max-w-[240px] truncate">—</span>
+        </div>
+        <div class="conf-meta-row">
+          <span class="text-slate-500">Payment Mode:</span>
+          <span id="confirmPaymentMethod" class="font-bold text-slate-800">Cash on Delivery</span>
+        </div>
+        <div class="conf-meta-row">
+          <span class="text-slate-500">Total Amount:</span>
+          <span id="confirmTotalPaid" class="font-extrabold text-teal-700 text-base">₹0</span>
+        </div>
+        <div class="conf-meta-row">
+          <span class="text-slate-500">Estimated Delivery:</span>
+          <span class="font-bold text-emerald-700">45 &ndash; 60 Minutes</span>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-100 text-center">
+        <a href="shop.html" id="continueShoppingBtn" class="inline-flex items-center justify-center gap-2 w-full py-3 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-xl text-sm transition">
+          <i class="fa-solid fa-bag-shopping"></i>
+          <span>Continue Shopping</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase JS Client & Auth Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="auth.js"></script>
+  <script src="checkout.js"></script>
+</body>
+</html>

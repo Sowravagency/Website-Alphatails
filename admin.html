@@ -576,6 +576,48 @@
                     </div>
                 </div>
             </div>
+
+            <!-- SECTION: DISPATCH LOCATIONS & HUBS (UP TO 5 STORE ADDRESSES) -->
+            <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff; margin-top: 24px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; margin-bottom: 20px;">
+                    <div>
+                        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--navy); margin-bottom: 4px; display: flex; align-items: center; gap: 10px;">
+                            <i class="fa-solid fa-store" style="color: var(--primary);"></i>
+                            <span>Dispatch Locations & Hubs (Up to 5 Store Addresses)</span>
+                            <span id="dispatch-count-badge" style="font-size: 0.75rem; font-weight: 700; background: #e0f2fe; color: #0369a1; padding: 3px 9px; border-radius: 9999px; margin-left: 6px;">5 / 5 Hubs Configured</span>
+                        </h3>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">
+                            Configure up to 5 physical dispatch branches across Tirupati. Orders can be routed to the closest active branch to minimize delivery fees and customer wait times.
+                        </p>
+                    </div>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <button type="button" id="openAddLocationModalBtn" class="btn-confirm" style="display: flex; align-items: center; gap: 6px; padding: 9px 16px; font-size: 0.85rem; border-radius: 8px;">
+                            <i class="fa-solid fa-plus"></i> Add Dispatch Hub
+                        </button>
+                    </div>
+                </div>
+
+                <div id="dispatchLocationsNotice" style="margin-bottom: 12px; font-size: 0.82rem; font-weight: 700;"></div>
+
+                <!-- Dispatch Locations Table Container -->
+                <div class="table-container" style="box-shadow: none; border: 1px solid var(--border); border-radius: 12px; overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; min-width: 720px;">
+                        <thead>
+                            <tr style="background: #f8fafc; border-bottom: 1px solid var(--border);">
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; width: 100px;">Status</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Hub / Branch Name</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Address</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Contact Phone</th>
+                                <th style="padding: 12px 14px; text-align: left; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Coordinates (GPS)</th>
+                                <th style="padding: 12px 14px; text-align: right; font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; width: 200px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dispatch-locations-table-body">
+                            <!-- Dynamically rendered via renderDispatchLocations() in admin.js -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </section>
 
     </main>
@@ -655,6 +697,83 @@
             <div class="modal-buttons">
                 <button type="button" class="btn-confirm" id="saveServicePriceChangesBtn"><i class="fa-solid fa-check"></i> Update Service Price</button>
                 <button type="button" class="btn-reject" id="closeEditServiceModalBtn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DISPATCH LOCATION MODAL (ADD / EDIT) -->
+    <div id="dispatch-location-modal" class="modal">
+        <div class="modal-content" style="max-width: 520px; width: 95%;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <h3 id="dispatch-modal-title" style="margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--navy); display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-location-dot" style="color: var(--primary);"></i>
+                    <span>Add Dispatch Branch</span>
+                </h3>
+                <span id="dispatch-modal-step-badge" style="font-size: 0.72rem; font-weight: 700; background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; padding: 2px 8px; border-radius: 9999px;">Max 5 Locations</span>
+            </div>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 14px;">
+                Enter branch contact details and exact GPS coordinates for accurate customer distance calculation.
+            </p>
+            <input type="hidden" id="loc-edit-id">
+
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div>
+                    <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                        Branch / Hub Name <span style="color: var(--danger);">*</span>
+                    </label>
+                    <input type="text" id="loc-name" required placeholder="e.g. AlphaTails Renigunta Hub" class="modal-input" style="width: 100%; padding: 9px 12px; font-size: 0.9rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                        Street / Area Address <span style="color: var(--danger);">*</span>
+                    </label>
+                    <textarea id="loc-address" required rows="2" placeholder="Full street address, landmark, Tirupati area, PIN" class="modal-input" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1.5px solid var(--border); border-radius: 8px; resize: vertical; font-family: inherit;"></textarea>
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 0.8rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                        Contact Phone Number <span style="color: var(--danger);">*</span>
+                    </label>
+                    <input type="tel" id="loc-phone" required placeholder="+91 98765 43210" class="modal-input" style="width: 100%; padding: 9px 12px; font-size: 0.9rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                </div>
+
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                        <label style="font-size: 0.8rem; font-weight: 700; color: var(--navy);">
+                            GPS Coordinates <span style="color: var(--danger);">*</span>
+                        </label>
+                        <button type="button" id="locModalDetectGpsBtn" style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                            <i class="fa-solid fa-location-crosshairs"></i> Detect GPS on-site
+                        </button>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div>
+                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 2px;">Latitude (°N)</span>
+                            <input type="number" id="loc-lat" step="0.000001" required placeholder="13.6288" class="modal-input" style="width: 100%; padding: 8px 10px; font-size: 0.88rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                        </div>
+                        <div>
+                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block; margin-bottom: 2px;">Longitude (°E)</span>
+                            <input type="number" id="loc-lon" step="0.000001" required placeholder="79.4192" class="modal-input" style="width: 100%; padding: 8px 10px; font-size: 0.88rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; margin-top: 4px;">
+                    <label style="display: flex; align-items: center; gap: 10px; font-size: 0.85rem; font-weight: 700; color: var(--navy); cursor: pointer; margin: 0;">
+                        <input type="checkbox" id="loc-is-active" checked style="width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer;">
+                        <span>Active Dispatch Hub (Available for customer orders)</span>
+                    </label>
+                </div>
+
+                <div id="locModalNotice" style="font-size: 0.8rem; font-weight: 700; text-align: center; min-height: 18px;"></div>
+            </div>
+
+            <div class="modal-buttons" style="margin-top: 14px;">
+                <button type="button" class="btn-confirm" id="saveLocationBtn">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Branch
+                </button>
+                <button type="button" class="btn-reject" id="closeLocationModalBtn">Cancel</button>
             </div>
         </div>
     </div>

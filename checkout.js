@@ -1,0 +1,874 @@
+/**
+ * AlphaTails Mobile Checkout Engine
+ * Dedicated, App-like Mobile Checkout Controller
+ *
+ * Responsibilities:
+ * - Load cart from 'alphatails_cart' (redirect to shop.html if empty)
+ * - Load dispatch locations from 'alphatails_dispatch_locations' (with 5 store fallback)
+ * - Load / detect customer location via navigator.geolocation & assign nearest dispatch store
+ * - Compute delivery fee dynamically without exposing per-km rate
+ * - Process and record order into Supabase ('shop_orders') & localStorage ('alphatails_orders')
+ * - Display post-purchase Order Confirmation screen
+ * - Strict CSP compliance: zero inline handlers
+ */
+
+// Default Dispatch Locations (5 Hubs across Tirupati Area)
+const DEFAULT_DISPATCH_LOCATIONS = [
+  {
+    id: "branch-1",
+    name: "AlphaTails Main Clinic",
+    address: "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502",
+    lat: 13.6288,
+    lon: 79.4192,
+    phone: "+91 98765 43210",
+    is_active: true
+  },
+  {
+    id: "branch-2",
+    name: "AlphaTails Hub 2 Balaji Colony",
+    address: "New Balaji Colony Main Rd, Tirupati, Andhra Pradesh 517501",
+    lat: 13.6395,
+    lon: 79.4260,
+    phone: "+91 98765 43211",
+    is_active: true
+  },
+  {
+    id: "branch-3",
+    name: "AlphaTails Hub 3 Renigunta",
+    address: "Renigunta Road, Near Railway Junction, Tirupati, Andhra Pradesh 517520",
+    lat: 13.6510,
+    lon: 79.5160,
+    phone: "+91 98765 43212",
+    is_active: true
+  },
+  {
+    id: "branch-4",
+    name: "AlphaTails Hub 4 Chandragiri",
+    address: "Chandragiri Main Road, Near Fort Gate, Tirupati District 517101",
+    lat: 13.5850,
+    lon: 79.3170,
+    phone: "+91 98765 43213",
+    is_active: true
+  },
+  {
+    id: "branch-5",
+    name: "AlphaTails Hub 5 Karakambadi",
+    address: "Karakambadi Road, Industrial Area, Tirupati, Andhra Pradesh 517507",
+    lat: 13.6620,
+    lon: 79.4480,
+    phone: "+91 98765 43214",
+    is_active: true
+  }
+];
+
+// Delivery fee configuration
+const DEFAULT_DELIVERY_CONFIG = {
+  ratePerKm: 15,
+  baseFee: 40,
+  freeThreshold: 0
+};
+
+// Checkout State
+let cartItems = [];
+let itemsSubtotal = 0;
+let deliveryFee = null;
+let grandTotal = null;
+let selectedPaymentMethod = "COD";
+let dispatchLocations = [];
+
+let customerLocation = {
+  lat: null,
+  lon: null,
+  distanceKm: null,
+  isManual: false,
+  assignedStore: null
+};
+
+// Utility: HTML Sanitizer
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// Utility: Haversine distance in km
+function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+  const R = 6371; // Earth's radius in km
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
+}
+
+// Fetch Delivery Configuration
+function getDeliveryConfig() {
+  try {
+    const saved = localStorage.getItem("alphatails_delivery_settings");
+    if (saved) {
+      return { ...DEFAULT_DELIVERY_CONFIG, ...JSON.parse(saved) };
+    }
+  } catch (err) {
+    console.warn("Could not read delivery settings:", err);
+  }
+  return DEFAULT_DELIVERY_CONFIG;
+}
+
+// Load Dispatch Locations
+function loadDispatchLocations() {
+  try {
+    const saved = localStorage.getItem("alphatails_dispatch_locations");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        dispatchLocations = parsed;
+        return;
+      }
+    }
+  } catch (err) {
+    console.warn("Could not read dispatch locations:", err);
+  }
+  dispatchLocations = DEFAULT_DISPATCH_LOCATIONS;
+}
+
+// Find Nearest Store based on GPS coordinates
+function findNearestStore(userLat, userLon) {
+  const activeStores = dispatchLocations.filter((s) => s.is_active !== false);
+  const candidateStores = activeStores.length > 0 ? activeStores : dispatchLocations;
+
+  if (candidateStores.length === 0) {
+    return DEFAULT_DISPATCH_LOCATIONS[0];
+  }
+
+  let nearest = candidateStores[0];
+  let minDistance = calculateDistanceKm(userLat, userLon, nearest.lat, nearest.lon);
+
+  for (let i = 1; i < candidateStores.length; i++) {
+    const store = candidateStores[i];
+    const dist = calculateDistanceKm(userLat, userLon, store.lat, store.lon);
+    if (dist < minDistance) {
+      minDistance = dist;
+      nearest = store;
+    }
+  }
+
+  return {
+    id: nearest.id,
+    name: nearest.name,
+    address: nearest.address,
+    lat: nearest.lat,
+    lon: nearest.lon,
+    phone: nearest.phone,
+    distanceKm: minDistance
+  };
+}
+
+// Compute Delivery Fee and Details
+function computeDelivery() {
+  const cfg = getDeliveryConfig();
+
+  // If cart is empty
+  if (cartItems.length === 0) {
+    return { fee: 0, distanceKm: 0, isCalculated: false };
+  }
+
+  // Free delivery threshold check
+  if (cfg.freeThreshold > 0 && itemsSubtotal >= cfg.freeThreshold) {
+    return {
+      fee: 0,
+      distanceKm: customerLocation.distanceKm || 0,
+      isCalculated: true,
+      isFree: true
+    };
+  }
+
+  // Distance determined
+  if (customerLocation.distanceKm !== null && customerLocation.distanceKm !== undefined) {
+    const km = Math.max(0.1, customerLocation.distanceKm);
+    const calculatedFee = Math.round(km * cfg.ratePerKm);
+    const finalFee = Math.max(cfg.baseFee, calculatedFee);
+    return {
+      fee: finalFee,
+      distanceKm: km,
+      isCalculated: true,
+      isFree: false
+    };
+  }
+
+  // Distance pending
+  return {
+    fee: null,
+    distanceKm: null,
+    isCalculated: false,
+    isFree: false
+  };
+}
+
+// Load Cart Items from LocalStorage
+function loadCart() {
+  try {
+    cartItems = JSON.parse(localStorage.getItem("alphatails_cart") || "[]");
+  } catch (err) {
+    cartItems = [];
+  }
+
+  // If cart is completely empty and no test override, redirect back to shop.html
+  const urlParams = new URLSearchParams(window.location.search);
+  const isDemo = urlParams.get("demo") === "true";
+
+  if ((!cartItems || cartItems.length === 0) && !isDemo) {
+    console.warn("Cart is empty. Redirecting to shop.html...");
+    window.location.href = "shop.html";
+    return false;
+  }
+
+  // Demo fallback items if opened with ?demo=true
+  if ((!cartItems || cartItems.length === 0) && isDemo) {
+    cartItems = [
+      {
+        id: "prod-1",
+        name: "AlphaTails Tactical No-Pull Reflective Dog Harness",
+        price: 699,
+        qty: 1,
+        image: "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=600&q=80"
+      }
+    ];
+  }
+
+  // Calculate items subtotal
+  itemsSubtotal = cartItems.reduce((sum, item) => {
+    const price = Number(item.price) || 0;
+    const qty = Number(item.qty) || 1;
+    return sum + price * qty;
+  }, 0);
+
+  return true;
+}
+
+// Load Saved Customer Location
+function loadSavedCustomerLocation() {
+  try {
+    const saved = localStorage.getItem("alphatails_customer_loc");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed.distanceKm === "number") {
+        customerLocation = parsed;
+        // Verify or assign nearest store if not already set
+        if (!customerLocation.assignedStore && customerLocation.lat && customerLocation.lon) {
+          customerLocation.assignedStore = findNearestStore(customerLocation.lat, customerLocation.lon);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("Could not parse saved customer location:", err);
+  }
+
+  // If no store assigned yet, pick default main store
+  if (!customerLocation.assignedStore) {
+    const defaultStore = dispatchLocations[0] || DEFAULT_DISPATCH_LOCATIONS[0];
+    customerLocation.assignedStore = {
+      id: defaultStore.id,
+      name: defaultStore.name,
+      address: defaultStore.address,
+      lat: defaultStore.lat,
+      lon: defaultStore.lon,
+      phone: defaultStore.phone,
+      distanceKm: customerLocation.distanceKm || 0
+    };
+  }
+}
+
+// Render Order Items
+function renderOrderItems() {
+  const container = document.getElementById("checkoutItemsContainer");
+  const countBadge = document.getElementById("itemsCountBadge");
+  if (!container) return;
+
+  const totalQty = cartItems.reduce((sum, i) => sum + (Number(i.qty) || 1), 0);
+  if (countBadge) {
+    countBadge.textContent = `${totalQty} item${totalQty !== 1 ? "s" : ""}`;
+  }
+
+  if (cartItems.length === 0) {
+    container.innerHTML = `
+      <div class="text-center py-6 text-slate-400 text-sm">
+        <p>Your cart is empty.</p>
+        <a href="shop.html" class="inline-block mt-2 text-teal-700 font-bold underline">Return to Shop</a>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = cartItems
+    .map((item) => {
+      const safeId = escapeHtml(item.id);
+      const safeName = escapeHtml(item.name);
+      const safeImage = escapeHtml(
+        item.image ||
+          "https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80"
+      );
+      const price = Number(item.price) || 0;
+      const qty = Number(item.qty) || 1;
+      const lineTotal = price * qty;
+
+      return `
+      <div class="checkout-item-row" data-item-id="${safeId}">
+        <div class="item-thumb-wrapper">
+          <img src="${safeImage}" alt="${safeName}" class="item-thumb-img" loading="lazy">
+          <span class="item-qty-badge">${qty}</span>
+        </div>
+        <div class="item-details">
+          <h3 class="item-title" title="${safeName}">${safeName}</h3>
+          <div class="item-meta">
+            <span>Unit: ₹${price}</span>
+            <span>&bull;</span>
+            <span>Qty: ${qty}</span>
+          </div>
+        </div>
+        <div class="item-total-price">
+          ₹${lineTotal}
+        </div>
+      </div>
+    `;
+    })
+    .join("");
+}
+
+// Render Assigned Store Card
+function renderAssignedStore() {
+  const storeNameEl = document.getElementById("assignedStoreName");
+  const storeDistTextEl = document.getElementById("assignedStoreDistanceText");
+  const storeAddrEl = document.getElementById("assignedStoreAddress");
+  const store = customerLocation.assignedStore || dispatchLocations[0] || DEFAULT_DISPATCH_LOCATIONS[0];
+
+  if (storeNameEl) {
+    storeNameEl.textContent = store.name;
+  }
+  if (storeAddrEl) {
+    storeAddrEl.textContent = store.address;
+  }
+  if (storeDistTextEl) {
+    if (customerLocation.distanceKm !== null && customerLocation.distanceKm !== undefined) {
+      storeDistTextEl.textContent = `Dispatching from ${store.name} (${customerLocation.distanceKm} km away)`;
+    } else {
+      storeDistTextEl.textContent = `Dispatching from ${store.name}`;
+    }
+  }
+}
+
+// Render Bill Breakdown and Bottom Sticky Bar
+function renderBillBreakdown() {
+  const itemsSubtotalEl = document.getElementById("billItemsSubtotal");
+  const deliveryFeeEl = document.getElementById("billDeliveryFee");
+  const totalAmountEl = document.getElementById("billTotalAmount");
+  const stickyGrandTotalEl = document.getElementById("stickyGrandTotal");
+  const placeOrderBtn = document.getElementById("placeOrderBtn");
+
+  if (itemsSubtotalEl) {
+    itemsSubtotalEl.textContent = `₹${itemsSubtotal}`;
+  }
+
+  const delivery = computeDelivery();
+
+  if (delivery.isCalculated && delivery.fee !== null) {
+    deliveryFee = delivery.fee;
+    grandTotal = itemsSubtotal + deliveryFee;
+
+    if (deliveryFeeEl) {
+      deliveryFeeEl.textContent = delivery.fee === 0 ? "FREE" : `₹${delivery.fee}`;
+      deliveryFeeEl.className = "bill-amount-val text-teal-800 font-bold";
+    }
+    if (totalAmountEl) {
+      totalAmountEl.textContent = `₹${grandTotal}`;
+      totalAmountEl.className = "bill-amount-val text-teal-900 font-extrabold";
+    }
+    if (stickyGrandTotalEl) {
+      stickyGrandTotalEl.textContent = `₹${grandTotal}`;
+    }
+    if (placeOrderBtn) {
+      placeOrderBtn.disabled = false;
+    }
+  } else {
+    deliveryFee = null;
+    grandTotal = null;
+
+    if (deliveryFeeEl) {
+      deliveryFeeEl.textContent = "Pending location access";
+      deliveryFeeEl.className = "bill-amount-val text-amber-700 font-semibold";
+    }
+    if (totalAmountEl) {
+      totalAmountEl.textContent = "Pending delivery calculation";
+      totalAmountEl.className = "bill-amount-val text-slate-500 font-medium text-xs";
+    }
+    if (stickyGrandTotalEl) {
+      stickyGrandTotalEl.textContent = "Pending";
+    }
+    if (placeOrderBtn) {
+      placeOrderBtn.disabled = true;
+    }
+  }
+}
+
+// Update GPS Status Box
+function updateGpsStatusUI(type, message) {
+  const box = document.getElementById("gpsStatusBox");
+  const msgEl = document.getElementById("gpsStatusMessage");
+  const syncStatus = document.getElementById("locationSyncStatus");
+
+  if (!box || !msgEl) return;
+
+  box.className = "gps-status-indicator";
+
+  if (type === "success") {
+    box.classList.add("gps-status-success");
+    msgEl.textContent = message || "Location detected and verified successfully!";
+    if (syncStatus) {
+      syncStatus.textContent = "📍 Location Verified";
+      syncStatus.className = "text-xs text-emerald-700 font-bold";
+    }
+  } else if (type === "error") {
+    box.classList.add("gps-status-error");
+    msgEl.textContent = message || "Could not access GPS. Please enter distance manually.";
+    if (syncStatus) {
+      syncStatus.textContent = "Manual Required";
+      syncStatus.className = "text-xs text-rose-700 font-bold";
+    }
+  } else {
+    box.classList.add("gps-status-pending");
+    msgEl.textContent = message || "Please detect your location to compute distance and fee.";
+    if (syncStatus) {
+      syncStatus.textContent = "GPS Required";
+      syncStatus.className = "text-xs text-amber-700 font-semibold";
+    }
+  }
+}
+
+// Detect GPS Location Action
+function detectLocation() {
+  const btn = document.getElementById("detectLocationBtn");
+  const icon = document.getElementById("detectLocationIcon");
+  const btnText = document.getElementById("detectLocationBtnText");
+
+  if (!navigator.geolocation) {
+    updateGpsStatusUI("error", "Geolocation is not supported by your browser. Please enter distance below.");
+    revealManualDistance();
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  if (icon) icon.className = "fa-solid fa-spinner fa-spin text-base";
+  if (btnText) btnText.textContent = "Detecting GPS Location...";
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+
+      // Find nearest active store
+      const nearest = findNearestStore(lat, lon);
+
+      customerLocation = {
+        lat: lat,
+        lon: lon,
+        distanceKm: nearest.distanceKm,
+        isManual: false,
+        assignedStore: nearest
+      };
+
+      try {
+        localStorage.setItem("alphatails_customer_loc", JSON.stringify(customerLocation));
+      } catch (e) {}
+
+      renderAssignedStore();
+      renderBillBreakdown();
+      updateGpsStatusUI("success", `GPS verified: Nearest branch is ${nearest.name} (${nearest.distanceKm} km away)`);
+
+      if (btn) btn.disabled = false;
+      if (icon) icon.className = "fa-solid fa-crosshairs text-base";
+      if (btnText) btnText.textContent = "📍 Re-detect Location";
+    },
+    (err) => {
+      console.warn("Geolocation error:", err);
+      updateGpsStatusUI("error", "GPS permission denied or unavailable. Please enter distance manually below.");
+      revealManualDistance();
+
+      if (btn) btn.disabled = false;
+      if (icon) icon.className = "fa-solid fa-crosshairs text-base";
+      if (btnText) btnText.textContent = "📍 Detect My Location";
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 60000
+    }
+  );
+}
+
+// Reveal manual distance inputs
+function revealManualDistance() {
+  const group = document.getElementById("manualDistanceInputGroup");
+  if (group) {
+    group.classList.remove("hidden");
+  }
+}
+
+// Apply Manual Distance
+function applyManualDistance() {
+  const input = document.getElementById("manualKmInput");
+  if (!input) return;
+
+  const val = parseFloat(input.value);
+  if (isNaN(val) || val <= 0) {
+    showAlert("Please enter a valid positive distance in km.", "error");
+    return;
+  }
+
+  // When manually entered, use default or nearest store
+  const defaultStore = dispatchLocations[0] || DEFAULT_DISPATCH_LOCATIONS[0];
+  const roundedKm = Math.round(val * 10) / 10;
+
+  customerLocation = {
+    lat: defaultStore.lat,
+    lon: defaultStore.lon,
+    distanceKm: roundedKm,
+    isManual: true,
+    assignedStore: {
+      ...defaultStore,
+      distanceKm: roundedKm
+    }
+  };
+
+  try {
+    localStorage.setItem("alphatails_customer_loc", JSON.stringify(customerLocation));
+  } catch (e) {}
+
+  renderAssignedStore();
+  renderBillBreakdown();
+  updateGpsStatusUI("success", `Distance set manually to ${roundedKm} km`);
+  showAlert(`Distance set to ${roundedKm} km. Delivery fee updated!`, "success");
+}
+
+// Alert banner
+function showAlert(message, type = "error") {
+  const box = document.getElementById("checkoutAlertBox");
+  if (!box) return;
+
+  box.classList.remove("hidden", "bg-rose-50", "text-rose-800", "border-rose-200", "bg-emerald-50", "text-emerald-800", "border-emerald-200");
+
+  if (type === "success") {
+    box.classList.add("bg-emerald-50", "text-emerald-800", "border", "border-emerald-200");
+  } else {
+    box.classList.add("bg-rose-50", "text-rose-800", "border", "border-rose-200");
+  }
+
+  box.textContent = message;
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+
+  setTimeout(() => {
+    box.classList.add("hidden");
+  }, 6000);
+}
+
+// Select Payment Option
+function setupPaymentOptionListeners() {
+  const codCard = document.getElementById("payOptionCOD");
+  const upiCard = document.getElementById("payOptionUPI");
+
+  if (codCard) {
+    codCard.addEventListener("click", () => {
+      selectedPaymentMethod = "COD";
+      codCard.classList.add("active");
+      if (upiCard) upiCard.classList.remove("active");
+    });
+  }
+
+  if (upiCard) {
+    upiCard.addEventListener("click", () => {
+      selectedPaymentMethod = "UPI";
+      upiCard.classList.add("active");
+      if (codCard) codCard.classList.remove("active");
+    });
+  }
+}
+
+// Pre-fill user profile details if signed in
+async function prefillUserProfile() {
+  try {
+    const sb = typeof getSupabase === "function" ? getSupabase() : window.supabaseClient;
+    if (!sb) return;
+
+    const {
+      data: { session }
+    } = await sb.auth.getSession();
+    if (!session || !session.user) return;
+
+    const user = session.user;
+    const nameInput = document.getElementById("customerFullName");
+    const phoneInput = document.getElementById("customerPhone");
+    const addressInput = document.getElementById("customerAddress");
+
+    if (nameInput && !nameInput.value) {
+      nameInput.value = user.user_metadata?.full_name || user.user_metadata?.name || "";
+    }
+    if (phoneInput && !phoneInput.value) {
+      phoneInput.value = user.phone || user.user_metadata?.phone || "";
+    }
+
+    // Try fetching customer profile
+    const { data: profile } = await sb
+      .from("customer_profiles")
+      .select("full_name, phone, address, city, pincode")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile) {
+      if (nameInput && profile.full_name) nameInput.value = profile.full_name;
+      if (phoneInput && profile.phone) phoneInput.value = profile.phone;
+      if (addressInput && profile.address) addressInput.value = profile.address;
+      const cityInput = document.getElementById("customerCity");
+      if (cityInput && profile.city) cityInput.value = profile.city;
+      const pinInput = document.getElementById("customerPincode");
+      if (pinInput && profile.pincode) pinInput.value = profile.pincode;
+    }
+  } catch (err) {
+    console.warn("Notice: could not prefill user profile:", err);
+  }
+}
+
+// Submit & Place Order
+async function handlePlaceOrder() {
+  const nameInput = document.getElementById("customerFullName");
+  const phoneInput = document.getElementById("customerPhone");
+  const addressInput = document.getElementById("customerAddress");
+  const cityInput = document.getElementById("customerCity");
+  const pincodeInput = document.getElementById("customerPincode");
+  const placeOrderBtn = document.getElementById("placeOrderBtn");
+  const placeOrderBtnText = document.getElementById("placeOrderBtnText");
+
+  const name = nameInput ? nameInput.value.trim() : "";
+  const phone = phoneInput ? phoneInput.value.trim() : "";
+  const address = addressInput ? addressInput.value.trim() : "";
+  const city = cityInput ? cityInput.value.trim() : "Tirupati";
+  const pincode = pincodeInput ? pincodeInput.value.trim() : "";
+
+  // Validation
+  if (!name) {
+    showAlert("Please enter your full name.");
+    if (nameInput) nameInput.focus();
+    return;
+  }
+  if (!phone || phone.replace(/\D/g, "").length < 10) {
+    showAlert("Please enter a valid 10-digit mobile phone number.");
+    if (phoneInput) phoneInput.focus();
+    return;
+  }
+  if (!address) {
+    showAlert("Please enter your complete delivery address.");
+    if (addressInput) addressInput.focus();
+    return;
+  }
+  if (!city) {
+    showAlert("Please specify your delivery city.");
+    if (cityInput) cityInput.focus();
+    return;
+  }
+  if (!pincode || pincode.replace(/\D/g, "").length < 6) {
+    showAlert("Please enter a valid 6-digit postal pincode.");
+    if (pincodeInput) pincodeInput.focus();
+    return;
+  }
+
+  // Verify delivery calculation
+  const delivery = computeDelivery();
+  if (!delivery.isCalculated || delivery.fee === null) {
+    showAlert("Please detect or enter your delivery distance before placing order.");
+    return;
+  }
+
+  // Prepare UI state
+  if (placeOrderBtn) {
+    placeOrderBtn.disabled = true;
+    if (placeOrderBtnText) placeOrderBtnText.textContent = "Placing Order...";
+  }
+
+  const orderRef = "ORD-" + Math.floor(100000 + Math.random() * 900000);
+  const finalGrandTotal = itemsSubtotal + delivery.fee;
+  const assignedStore = customerLocation.assignedStore || dispatchLocations[0] || DEFAULT_DISPATCH_LOCATIONS[0];
+
+  let currentUserId = null;
+  try {
+    const sb = typeof getSupabase === "function" ? getSupabase() : window.supabaseClient;
+    if (sb) {
+      const {
+        data: { session }
+      } = await sb.auth.getSession();
+      if (session && session.user) {
+        currentUserId = session.user.id;
+      }
+    }
+  } catch (e) {}
+
+  const orderPayload = {
+    order_ref: orderRef,
+    customer_name: name,
+    phone: phone,
+    delivery_address: address,
+    shipping_address: address,
+    city: city,
+    pincode: pincode,
+    items: cartItems,
+    raw_items_snapshot: {
+      items: cartItems,
+      items_subtotal: itemsSubtotal,
+      delivery_distance_km: delivery.distanceKm,
+      delivery_fee: delivery.fee,
+      dispatch_store: assignedStore.name
+    },
+    items_subtotal: itemsSubtotal,
+    delivery_distance_km: delivery.distanceKm,
+    delivery_fee: delivery.fee,
+    total_amount: finalGrandTotal,
+    dispatch_store: assignedStore.name,
+    payment_method: selectedPaymentMethod,
+    payment_status: selectedPaymentMethod === "Online" ? "Paid" : "Pending",
+    order_status: "Processing",
+    created_at: new Date().toISOString()
+  };
+
+  const dbPayload = {
+    order_ref: orderRef,
+    customer_name: name,
+    phone: phone,
+    delivery_address: address,
+    shipping_address: address,
+    city: city,
+    pincode: pincode,
+    total_amount: finalGrandTotal,
+    payment_method: selectedPaymentMethod,
+    payment_status: selectedPaymentMethod === "Online" ? "Paid" : "Pending",
+    order_status: "Processing",
+    items: cartItems,
+    raw_items_snapshot: {
+      items: cartItems,
+      items_subtotal: itemsSubtotal,
+      delivery_distance_km: delivery.distanceKm,
+      delivery_fee: delivery.fee,
+      dispatch_store: assignedStore.name
+    }
+  };
+  if (currentUserId) {
+    dbPayload.user_id = currentUserId;
+  }
+
+  try {
+    // 1. Supabase Insertion
+    const sb = typeof getSupabase === "function" ? getSupabase() : window.supabaseClient;
+    if (sb) {
+      const { data, error } = await sb.from("shop_orders").insert([dbPayload]);
+      if (error) {
+        console.warn("Supabase shop_orders table insert error, falling back to orders:", error.message);
+        await sb.from("orders").insert([dbPayload]);
+      }
+    }
+  } catch (err) {
+    console.warn("Supabase network error, order backed up locally:", err);
+  }
+
+  // 2. Backup to LocalStorage ('alphatails_orders')
+  try {
+    const localOrders = JSON.parse(localStorage.getItem("alphatails_orders") || "[]");
+    localOrders.unshift(orderPayload);
+    localStorage.setItem("alphatails_orders", JSON.stringify(localOrders));
+  } catch (e) {
+    console.warn("Error saving to local storage orders:", e);
+  }
+
+  // 3. Clear cart
+  try {
+    localStorage.setItem("alphatails_cart", "[]");
+    localStorage.setItem("alphatails_cart_count", "0");
+  } catch (e) {}
+
+  // 4. Show Order Confirmation Screen
+  showOrderConfirmationScreen(orderPayload);
+}
+
+// Render Order Confirmation Overlay
+function showOrderConfirmationScreen(order) {
+  const overlay = document.getElementById("confirmationOverlay");
+  const refEl = document.getElementById("confirmOrderRef");
+  const branchEl = document.getElementById("confirmDispatchBranch");
+  const addressEl = document.getElementById("confirmDeliveryAddress");
+  const paymentEl = document.getElementById("confirmPaymentMethod");
+  const totalEl = document.getElementById("confirmTotalPaid");
+
+  if (refEl) refEl.textContent = order.order_ref;
+  if (branchEl) branchEl.textContent = order.dispatch_store || "AlphaTails Main Clinic";
+  if (addressEl) addressEl.textContent = `${order.delivery_address}, ${order.city} - ${order.pincode}`;
+  if (paymentEl) {
+    paymentEl.textContent = order.payment_method === "UPI" ? "UPI / QR on Delivery" : "Cash on Delivery (COD)";
+  }
+  if (totalEl) totalEl.textContent = `₹${order.total_amount}`;
+
+  if (overlay) {
+    overlay.classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+// Setup Event Listeners
+function setupEventListeners() {
+  const detectBtn = document.getElementById("detectLocationBtn");
+  if (detectBtn) {
+    detectBtn.addEventListener("click", detectLocation);
+  }
+
+  const toggleManualBtn = document.getElementById("toggleManualDistanceBtn");
+  if (toggleManualBtn) {
+    toggleManualBtn.addEventListener("click", () => {
+      const group = document.getElementById("manualDistanceInputGroup");
+      if (group) group.classList.toggle("hidden");
+    });
+  }
+
+  const applyManualBtn = document.getElementById("applyManualKmBtn");
+  if (applyManualBtn) {
+    applyManualBtn.addEventListener("click", applyManualDistance);
+  }
+
+  const placeOrderBtn = document.getElementById("placeOrderBtn");
+  if (placeOrderBtn) {
+    placeOrderBtn.addEventListener("click", handlePlaceOrder);
+  }
+
+  setupPaymentOptionListeners();
+}
+
+// Initialize on DOM Ready
+document.addEventListener("DOMContentLoaded", async () => {
+  loadDispatchLocations();
+  const hasItems = loadCart();
+  if (!hasItems) return;
+
+  loadSavedCustomerLocation();
+  renderOrderItems();
+  renderAssignedStore();
+  renderBillBreakdown();
+  setupEventListeners();
+
+  if (customerLocation.distanceKm !== null && customerLocation.distanceKm !== undefined) {
+    const store = customerLocation.assignedStore || dispatchLocations[0] || DEFAULT_DISPATCH_LOCATIONS[0];
+    updateGpsStatusUI("success", `Nearest branch is ${store.name} (${customerLocation.distanceKm} km away)`);
+  }
+
+  await prefillUserProfile();
+});

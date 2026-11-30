@@ -54,7 +54,8 @@ async function initAdminPortal() {
         loadServices(),
         loadOrders(),
         loadSlotManagementData(),
-        loadDeliverySettings()
+        loadDeliverySettings(),
+        loadDispatchLocations()
     ]);
 }
 
@@ -297,6 +298,24 @@ function attachAdminEventListeners() {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', updateDeliverySimulation);
     });
+
+    // 15. Multi-Store Dispatch Locations & Hubs
+    const openAddLocBtn = document.getElementById('openAddLocationModalBtn');
+    if (openAddLocBtn) openAddLocBtn.addEventListener('click', openAddLocationModal);
+
+    const closeLocModalBtn = document.getElementById('closeLocationModalBtn');
+    if (closeLocModalBtn) closeLocModalBtn.addEventListener('click', closeLocationModal);
+
+    const saveLocBtn = document.getElementById('saveLocationBtn');
+    if (saveLocBtn) saveLocBtn.addEventListener('click', handleSaveLocation);
+
+    const locModalGpsBtn = document.getElementById('locModalDetectGpsBtn');
+    if (locModalGpsBtn) locModalGpsBtn.addEventListener('click', handleModalDetectGps);
+
+    const locTableBody = document.getElementById('dispatch-locations-table-body');
+    if (locTableBody) {
+        locTableBody.addEventListener('click', handleDispatchTableClick);
+    }
 }
 
 // ==============================================================================
@@ -2115,3 +2134,546 @@ function updateDeliverySimulation() {
         totalEl.textContent = `₹${(simSubtotal + finalFee).toLocaleString('en-IN')}`;
     }
 }
+
+// ==============================================================================
+// 11. MULTI-STORE DISPATCH LOCATIONS (UP TO 5 BRANCHES)
+// ==============================================================================
+const DEFAULT_DISPATCH_LOCATIONS = [
+    {
+        id: "loc_balaji_colony",
+        name: "AlphaTails Main Clinic (Balaji Colony)",
+        address: "Air Bypass Road, Near New Balaji Colony, Tirupati, Andhra Pradesh 517502",
+        lat: 13.6288,
+        lon: 79.4192,
+        phone: "+91 98765 43210",
+        isActive: true,
+        active: true,
+        isDefault: true,
+        createdAt: "2026-01-01T00:00:00.000Z"
+    },
+    {
+        id: "loc_renigunta_hub",
+        name: "AlphaTails Renigunta Hub",
+        address: "Station Road, Near Renigunta Junction, Tirupati, Andhra Pradesh 517520",
+        lat: 13.6500,
+        lon: 79.5160,
+        phone: "+91 98765 43211",
+        isActive: true,
+        active: true,
+        isDefault: false,
+        createdAt: "2026-01-01T00:00:00.000Z"
+    },
+    {
+        id: "loc_chandragiri_branch",
+        name: "AlphaTails Chandragiri Branch",
+        address: "Fort Road, Near Chandragiri Town Center, Tirupati, Andhra Pradesh 517101",
+        lat: 13.5833,
+        lon: 79.3167,
+        phone: "+91 98765 43212",
+        isActive: true,
+        active: true,
+        isDefault: false,
+        createdAt: "2026-01-01T00:00:00.000Z"
+    },
+    {
+        id: "loc_karakambadi_hub",
+        name: "AlphaTails Karakambadi Road Hub",
+        address: "Industrial Estate, Karakambadi Road, Tirupati, Andhra Pradesh 517507",
+        lat: 13.6620,
+        lon: 79.4480,
+        phone: "+91 98765 43213",
+        isActive: true,
+        active: true,
+        isDefault: false,
+        createdAt: "2026-01-01T00:00:00.000Z"
+    },
+    {
+        id: "loc_tirupati_central",
+        name: "AlphaTails Tirupati Central Hub",
+        address: "Bhavani Nagar Main Road, Near RTC Central Bus Station, Tirupati, Andhra Pradesh 517501",
+        lat: 13.6255,
+        lon: 79.4260,
+        phone: "+91 98765 43214",
+        isActive: true,
+        active: true,
+        isDefault: false,
+        createdAt: "2026-01-01T00:00:00.000Z"
+    }
+];
+
+let activeDispatchLocations = [];
+
+async function loadDispatchLocations() {
+    try {
+        const saved = localStorage.getItem('alphatails_dispatch_locations');
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    activeDispatchLocations = parsed.slice(0, 5);
+                }
+            } catch (e) {
+                console.warn('Failed to parse cached dispatch locations:', e);
+            }
+        }
+
+        // Try reading from Supabase clinic_settings if available
+        if (typeof supabaseClient !== 'undefined') {
+            try {
+                const { data } = await supabaseClient
+                    .from('clinic_settings')
+                    .select('*')
+                    .eq('setting_key', 'dispatch_locations')
+                    .maybeSingle();
+
+                if (data && data.setting_value && Array.isArray(data.setting_value) && data.setting_value.length > 0) {
+                    activeDispatchLocations = data.setting_value.slice(0, 5);
+                    localStorage.setItem('alphatails_dispatch_locations', JSON.stringify(activeDispatchLocations));
+                }
+            } catch (e) {
+                // Ignore missing table / offline notice
+            }
+        }
+
+        // If no locations configured yet, seed the 5 default Tirupati area branches
+        if (!activeDispatchLocations || activeDispatchLocations.length === 0) {
+            activeDispatchLocations = JSON.parse(JSON.stringify(DEFAULT_DISPATCH_LOCATIONS));
+            localStorage.setItem('alphatails_dispatch_locations', JSON.stringify(activeDispatchLocations));
+
+            if (typeof supabaseClient !== 'undefined') {
+                try {
+                    await supabaseClient
+                        .from('clinic_settings')
+                        .upsert({
+                            setting_key: 'dispatch_locations',
+                            setting_value: activeDispatchLocations,
+                            updated_at: new Date().toISOString()
+                        }, { onConflict: 'setting_key' });
+                } catch (e) {
+                    // Ignore offline notice
+                }
+            }
+        }
+    } catch (err) {
+        console.warn('Error loading dispatch locations:', err);
+        if (!activeDispatchLocations || activeDispatchLocations.length === 0) {
+            activeDispatchLocations = JSON.parse(JSON.stringify(DEFAULT_DISPATCH_LOCATIONS));
+        }
+    }
+
+    renderDispatchLocations();
+}
+
+function renderDispatchLocations() {
+    const tbody = document.getElementById('dispatch-locations-table-body');
+    const badge = document.getElementById('dispatch-count-badge');
+    const addBtn = document.getElementById('openAddLocationModalBtn');
+
+    if (badge) {
+        const activeCount = activeDispatchLocations.filter(l => l.isActive !== false).length;
+        badge.textContent = `${activeCount} / ${activeDispatchLocations.length} Active (${activeDispatchLocations.length}/5 Hubs)`;
+        if (activeDispatchLocations.length >= 5) {
+            badge.style.background = '#fef3c7';
+            badge.style.color = '#92400e';
+        } else {
+            badge.style.background = '#e0f2fe';
+            badge.style.color = '#0369a1';
+        }
+    }
+
+    if (addBtn) {
+        if (activeDispatchLocations.length >= 5) {
+            addBtn.disabled = true;
+            addBtn.title = 'Maximum 5 dispatch locations reached';
+            addBtn.style.opacity = '0.6';
+            addBtn.style.cursor = 'not-allowed';
+        } else {
+            addBtn.disabled = false;
+            addBtn.title = 'Add a new dispatch branch';
+            addBtn.style.opacity = '1';
+            addBtn.style.cursor = 'pointer';
+        }
+    }
+
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    if (!activeDispatchLocations || activeDispatchLocations.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="6" style="text-align: center; padding: 28px; color: var(--text-muted);">
+                    <i class="fa-solid fa-store-slash" style="font-size: 1.8rem; margin-bottom: 8px; display: block; opacity: 0.4;"></i>
+                    No dispatch locations configured.
+                    <div style="margin-top: 10px;">
+                        <button type="button" class="btn-confirm" id="restoreDefaultLocationsBtn" style="padding: 6px 14px; font-size: 0.8rem;">
+                            <i class="fa-solid fa-rotate-left"></i> Restore 5 Default Tirupati Hubs
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+        const restoreBtn = document.getElementById('restoreDefaultLocationsBtn');
+        if (restoreBtn) {
+            restoreBtn.addEventListener('click', async () => {
+                activeDispatchLocations = JSON.parse(JSON.stringify(DEFAULT_DISPATCH_LOCATIONS));
+                await saveDispatchLocationsToStorageAndCloud();
+                showDispatchNotice('Restored 5 default Tirupati area dispatch branches!', true);
+            });
+        }
+        return;
+    }
+
+    activeDispatchLocations.forEach(loc => {
+        const safeId = escapeHtml(loc.id);
+        const safeName = escapeHtml(loc.name);
+        const safeAddress = escapeHtml(loc.address);
+        const safePhone = escapeHtml(loc.phone || 'N/A');
+        const isActive = loc.isActive !== false;
+        const lat = Number(loc.lat || 0).toFixed(4);
+        const lon = Number(loc.lon || 0).toFixed(4);
+
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid var(--border)';
+        tr.innerHTML = `
+            <td style="padding: 12px 14px;">
+                <button type="button" data-loc-action="toggle-active" data-loc-id="${safeId}" class="badge ${isActive ? 'confirmed' : 'rejected'}" style="cursor: pointer; border: none; font-size: 0.75rem; padding: 4px 9px;" title="Click to toggle Active / Inactive">
+                    ${isActive ? '<i class="fa-solid fa-circle-check"></i> Active' : '<i class="fa-solid fa-circle-xmark"></i> Inactive'}
+                </button>
+            </td>
+            <td style="padding: 12px 14px;">
+                <strong>${safeName}</strong>
+                ${loc.isDefault ? '<span style="font-size: 0.68rem; background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; margin-left: 6px; font-weight: 700;">MAIN</span>' : ''}
+            </td>
+            <td style="padding: 12px 14px;">
+                <span style="font-size: 0.82rem; color: #475569; display: block; max-width: 260px; line-height: 1.35;">${safeAddress}</span>
+            </td>
+            <td style="padding: 12px 14px;">
+                <span style="font-size: 0.82rem; font-weight: 600; color: var(--navy); white-space: nowrap;">
+                    <i class="fa-solid fa-phone" style="font-size: 0.72rem; color: var(--text-muted); margin-right: 4px;"></i>${safePhone}
+                </span>
+            </td>
+            <td style="padding: 12px 14px;">
+                <code style="font-size: 0.78rem; background: #f1f5f9; padding: 3px 6px; border-radius: 4px; color: var(--navy); white-space: nowrap;">${lat}, ${lon}</code>
+            </td>
+            <td style="padding: 12px 14px; text-align: right; white-space: nowrap;">
+                <button type="button" class="btn-confirm" data-loc-action="detect-gps" data-loc-id="${safeId}" title="Detect device GPS on-site" style="padding: 5px 9px; font-size: 0.75rem; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;">
+                    <i class="fa-solid fa-location-crosshairs"></i> GPS
+                </button>
+                <button type="button" class="btn-confirm" data-loc-action="edit" data-loc-id="${safeId}" title="Edit branch details" style="padding: 5px 9px; font-size: 0.75rem; margin-left: 4px;">
+                    <i class="fa-solid fa-pen-to-square"></i> Edit
+                </button>
+                <button type="button" class="btn-reject" data-loc-action="delete" data-loc-id="${safeId}" data-loc-name="${safeName}" title="Delete branch" style="padding: 5px 9px; font-size: 0.75rem; margin-left: 4px;">
+                    <i class="fa-solid fa-trash"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+async function saveDispatchLocationsToStorageAndCloud() {
+    if (activeDispatchLocations.length > 5) {
+        activeDispatchLocations = activeDispatchLocations.slice(0, 5);
+    }
+
+    localStorage.setItem('alphatails_dispatch_locations', JSON.stringify(activeDispatchLocations));
+
+    // Also attempt saving to Supabase clinic_settings
+    if (typeof supabaseClient !== 'undefined') {
+        try {
+            await supabaseClient
+                .from('clinic_settings')
+                .upsert({
+                    setting_key: 'dispatch_locations',
+                    setting_value: activeDispatchLocations,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'setting_key' });
+        } catch (e) {
+            console.warn('Supabase clinic_settings sync notice for dispatch locations:', e);
+        }
+    }
+
+    renderDispatchLocations();
+}
+
+function showDispatchNotice(msg, isSuccess = true) {
+    const noticeEl = document.getElementById('dispatchLocationsNotice');
+    if (!noticeEl) return;
+    const icon = isSuccess ? 'fa-circle-check' : 'fa-circle-exclamation';
+    const color = isSuccess ? 'var(--primary-dark)' : 'var(--danger)';
+    noticeEl.innerHTML = `<span style="color: ${color};"><i class="fa-solid ${icon}"></i> ${escapeHtml(msg)}</span>`;
+    setTimeout(() => {
+        if (noticeEl) noticeEl.innerHTML = '';
+    }, 4000);
+}
+
+function openAddLocationModal() {
+    if (activeDispatchLocations.length >= 5) {
+        alert("Maximum limit of 5 dispatch locations reached. Please edit or delete an existing location to add a new one.");
+        return;
+    }
+
+    const editIdInput = document.getElementById('loc-edit-id');
+    const nameInput = document.getElementById('loc-name');
+    const addressInput = document.getElementById('loc-address');
+    const phoneInput = document.getElementById('loc-phone');
+    const latInput = document.getElementById('loc-lat');
+    const lonInput = document.getElementById('loc-lon');
+    const activeInput = document.getElementById('loc-is-active');
+    const noticeEl = document.getElementById('locModalNotice');
+    const titleEl = document.getElementById('dispatch-modal-title');
+
+    if (editIdInput) editIdInput.value = '';
+    if (nameInput) nameInput.value = '';
+    if (addressInput) addressInput.value = '';
+    if (phoneInput) phoneInput.value = '';
+    if (latInput) latInput.value = '';
+    if (lonInput) lonInput.value = '';
+    if (activeInput) activeInput.checked = true;
+    if (noticeEl) noticeEl.innerHTML = '';
+    if (titleEl) {
+        titleEl.innerHTML = '<i class="fa-solid fa-plus" style="color: var(--primary);"></i> <span>Add Dispatch Branch</span>';
+    }
+
+    const modal = document.getElementById('dispatch-location-modal');
+    if (modal) modal.classList.add('show');
+}
+
+function openEditLocationModal(id) {
+    const loc = activeDispatchLocations.find(l => l.id === id);
+    if (!loc) return;
+
+    const editIdInput = document.getElementById('loc-edit-id');
+    const nameInput = document.getElementById('loc-name');
+    const addressInput = document.getElementById('loc-address');
+    const phoneInput = document.getElementById('loc-phone');
+    const latInput = document.getElementById('loc-lat');
+    const lonInput = document.getElementById('loc-lon');
+    const activeInput = document.getElementById('loc-is-active');
+    const noticeEl = document.getElementById('locModalNotice');
+    const titleEl = document.getElementById('dispatch-modal-title');
+
+    if (editIdInput) editIdInput.value = loc.id;
+    if (nameInput) nameInput.value = loc.name;
+    if (addressInput) addressInput.value = loc.address;
+    if (phoneInput) phoneInput.value = loc.phone || '';
+    if (latInput) latInput.value = loc.lat;
+    if (lonInput) lonInput.value = loc.lon;
+    if (activeInput) activeInput.checked = loc.isActive !== false;
+    if (noticeEl) noticeEl.innerHTML = '';
+    if (titleEl) {
+        titleEl.innerHTML = '<i class="fa-solid fa-pen-to-square" style="color: var(--primary);"></i> <span>Edit Dispatch Branch</span>';
+    }
+
+    const modal = document.getElementById('dispatch-location-modal');
+    if (modal) modal.classList.add('show');
+}
+
+function closeLocationModal() {
+    const modal = document.getElementById('dispatch-location-modal');
+    if (modal) modal.classList.remove('show');
+}
+
+async function handleSaveLocation() {
+    const editId = document.getElementById('loc-edit-id')?.value;
+    const name = document.getElementById('loc-name')?.value.trim();
+    const address = document.getElementById('loc-address')?.value.trim();
+    const phone = document.getElementById('loc-phone')?.value.trim();
+    const lat = parseFloat(document.getElementById('loc-lat')?.value);
+    const lon = parseFloat(document.getElementById('loc-lon')?.value);
+    const isActive = document.getElementById('loc-is-active')?.checked ?? true;
+    const noticeEl = document.getElementById('locModalNotice');
+
+    if (!name || !address || !phone) {
+        if (noticeEl) {
+            noticeEl.innerHTML = '<span style="color: var(--danger);">Please fill in Branch Name, Address, and Contact Phone.</span>';
+        }
+        return;
+    }
+
+    if (isNaN(lat) || isNaN(lon)) {
+        if (noticeEl) {
+            noticeEl.innerHTML = '<span style="color: var(--danger);">Please enter valid GPS coordinates (Latitude & Longitude).</span>';
+        }
+        return;
+    }
+
+    if (!editId && activeDispatchLocations.length >= 5) {
+        alert("Maximum limit of 5 dispatch locations reached. Please edit or delete an existing branch.");
+        return;
+    }
+
+    if (editId) {
+        const loc = activeDispatchLocations.find(l => l.id === editId);
+        if (loc) {
+            loc.name = name;
+            loc.address = address;
+            loc.phone = phone;
+            loc.lat = Math.round(lat * 1000000) / 1000000;
+            loc.lon = Math.round(lon * 1000000) / 1000000;
+            loc.isActive = isActive;
+            loc.active = isActive;
+            loc.updatedAt = new Date().toISOString();
+        }
+    } else {
+        const newLoc = {
+            id: 'loc_' + Date.now(),
+            name,
+            address,
+            phone,
+            lat: Math.round(lat * 1000000) / 1000000,
+            lon: Math.round(lon * 1000000) / 1000000,
+            isActive,
+            active: isActive,
+            isDefault: activeDispatchLocations.length === 0,
+            createdAt: new Date().toISOString()
+        };
+        activeDispatchLocations.push(newLoc);
+    }
+
+    await saveDispatchLocationsToStorageAndCloud();
+    closeLocationModal();
+    showDispatchNotice(`Dispatch hub "${name}" saved successfully!`, true);
+}
+
+function handleDispatchTableClick(e) {
+    const btn = e.target.closest('[data-loc-action]');
+    if (!btn) return;
+
+    const action = btn.dataset.locAction;
+    const id = btn.dataset.locId;
+    if (!id) return;
+
+    if (action === 'toggle-active') {
+        handleToggleLocationActive(id);
+    } else if (action === 'detect-gps') {
+        handleDetectLocationGps(id);
+    } else if (action === 'edit') {
+        openEditLocationModal(id);
+    } else if (action === 'delete') {
+        const name = btn.dataset.locName || 'this branch';
+        handleDeleteLocation(id, name);
+    }
+}
+
+async function handleToggleLocationActive(id) {
+    const loc = activeDispatchLocations.find(l => l.id === id);
+    if (!loc) return;
+
+    loc.isActive = !loc.isActive;
+    loc.active = loc.isActive;
+    loc.updatedAt = new Date().toISOString();
+
+    await saveDispatchLocationsToStorageAndCloud();
+    showDispatchNotice(`Hub "${loc.name}" is now ${loc.isActive ? 'Active (available for orders)' : 'Inactive'}.`, true);
+}
+
+async function handleDeleteLocation(id, name) {
+    if (!confirm(`Are you sure you want to remove dispatch hub "${name}"?`)) {
+        return;
+    }
+
+    activeDispatchLocations = activeDispatchLocations.filter(l => l.id !== id);
+    await saveDispatchLocationsToStorageAndCloud();
+    showDispatchNotice(`Removed dispatch location "${name}".`, true);
+}
+
+async function handleDetectLocationGps(id) {
+    const loc = activeDispatchLocations.find(l => l.id === id);
+    if (!loc) return;
+
+    if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser.");
+        return;
+    }
+
+    const rowBtn = document.querySelector(`button[data-loc-action="detect-gps"][data-loc-id="${id}"]`);
+    if (rowBtn) {
+        rowBtn.disabled = true;
+        rowBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Getting GPS...`;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        async pos => {
+            const lat = Math.round(pos.coords.latitude * 1000000) / 1000000;
+            const lon = Math.round(pos.coords.longitude * 1000000) / 1000000;
+
+            loc.lat = lat;
+            loc.lon = lon;
+            loc.updatedAt = new Date().toISOString();
+
+            await saveDispatchLocationsToStorageAndCloud();
+            showDispatchNotice(`Updated GPS coordinates for "${loc.name}" to (${lat}, ${lon})!`, true);
+        },
+        err => {
+            alert("Could not access device GPS: " + err.message);
+            if (rowBtn) {
+                rowBtn.disabled = false;
+                rowBtn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> GPS`;
+            }
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+}
+
+function handleModalDetectGps() {
+    if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser.");
+        return;
+    }
+
+    const btn = document.getElementById('locModalDetectGpsBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Detecting...`;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            const lat = Math.round(pos.coords.latitude * 1000000) / 1000000;
+            const lon = Math.round(pos.coords.longitude * 1000000) / 1000000;
+
+            const latInput = document.getElementById('loc-lat');
+            const lonInput = document.getElementById('loc-lon');
+            if (latInput) latInput.value = lat;
+            if (lonInput) lonInput.value = lon;
+
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-check"></i> GPS Detected (${lat}, ${lon})`;
+                setTimeout(() => {
+                    if (btn) btn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect GPS on-site`;
+                }, 3000);
+            }
+        },
+        err => {
+            alert("Could not access device GPS: " + err.message);
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect GPS on-site`;
+            }
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+}
+
+// Global Storefront Accessor Helper
+window.getDispatchLocations = function(onlyActive = true) {
+    try {
+        const saved = localStorage.getItem('alphatails_dispatch_locations');
+        const list = saved ? JSON.parse(saved) : (activeDispatchLocations && activeDispatchLocations.length > 0 ? activeDispatchLocations : DEFAULT_DISPATCH_LOCATIONS);
+        if (Array.isArray(list) && list.length > 0) {
+            return onlyActive ? list.filter(l => l.isActive !== false && l.active !== false) : list;
+        }
+    } catch (e) {
+        console.warn('Error in getDispatchLocations:', e);
+    }
+    return onlyActive
+        ? DEFAULT_DISPATCH_LOCATIONS.filter(l => l.isActive !== false && l.active !== false)
+        : DEFAULT_DISPATCH_LOCATIONS;
+};
+
+window.getAllDispatchLocations = function() {
+    return window.getDispatchLocations(false);
+};
+
