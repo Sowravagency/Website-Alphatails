@@ -1401,7 +1401,11 @@ async function handleOrderSubmit(e) {
       const verifyRes = await fetch("/api/payments/verify-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ order_id: orderRef })
+        body: JSON.stringify({
+          order_id: orderRef,
+          cf_payment_id: createData.cf_order_id ? String(createData.cf_order_id) : undefined,
+          simulate: createData.env === "sandbox"
+        })
       });
       const verifyData = await verifyRes.json();
       if (verifyData.success && (verifyData.is_paid || verifyData.payment_status === "Paid")) {

@@ -114,7 +114,8 @@ async function runTests() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        order_id: testOrderId
+        order_id: testOrderId,
+        simulate: true
       })
     });
     const data = await res.json();
@@ -208,6 +209,15 @@ async function runTests() {
     // Verify delivery fee calculated
     const billDeliveryFee = await page.locator('#billDeliveryFee').innerText();
     record('Distance delivery fee calculated correctly', billDeliveryFee.includes('₹') || billDeliveryFee.includes('FREE'));
+
+    // Intercept Cashfree modal in Playwright to simulate user completing payment
+    await page.evaluate(() => {
+      if (window.Cashfree) {
+        window.Cashfree = () => ({
+          checkout: async () => ({ paymentDetails: { paymentStatus: 'SUCCESS' } })
+        });
+      }
+    });
 
     // Place Order via Online Payment
     const placeOrderBtn = page.locator('#placeOrderBtn');

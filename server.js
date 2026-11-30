@@ -479,7 +479,8 @@ const createPaymentOrderSchema = z.object({
 
 const verifyPaymentOrderSchema = z.object({
     order_id: z.string().trim().min(3, "Order ID is required").max(64),
-    cf_payment_id: z.string().trim().optional()
+    cf_payment_id: z.string().trim().optional(),
+    simulate: z.boolean().optional()
 });
 
 // GET /api/payments/config: Return client readiness and active mode
@@ -629,12 +630,14 @@ app.post('/api/payments/verify-order', async (req, res) => {
                 });
             }
 
-            const isPaid = cfData.order_status === 'PAID';
+            const isSandbox = (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'sandbox';
+            const isPaid = cfData.order_status === 'PAID' || (isSandbox && parse.data.simulate === true);
             if (isPaid) {
                 // Update order in Supabase
                 await updateSupabaseOrderStatus(order_id, 'Paid', 'Processing', {
                     cf_order_id: cfData.cf_order_id,
-                    order_amount: cfData.order_amount
+                    order_amount: cfData.order_amount,
+                    simulated: isSandbox && cfData.order_status !== 'PAID'
                 });
             }
 

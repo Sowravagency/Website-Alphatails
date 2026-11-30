@@ -1029,7 +1029,8 @@ async function handlePlaceOrder() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           order_id: orderRef,
-          cf_payment_id: orderCreateData.cf_order_id ? String(orderCreateData.cf_order_id) : undefined
+          cf_payment_id: orderCreateData.cf_order_id ? String(orderCreateData.cf_order_id) : undefined,
+          simulate: orderCreateData.env === "sandbox"
         })
       });
 
