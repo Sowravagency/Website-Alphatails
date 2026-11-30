@@ -188,6 +188,15 @@ function calculateDistanceKm(lat1, lon1, lat2, lon2) {
   return Math.round(R * c * 10) / 10;
 }
 
+// Get Normalized Pincode (removing spaces, e.g. "517 501" -> "517501")
+function getNormalizedPincode() {
+  const pinInput = document.getElementById("customerPincode");
+  if (!pinInput) return "517501";
+  const raw = pinInput.value.trim();
+  if (!raw) return "517501";
+  return raw.replace(/\s+/g, "");
+}
+
 // Fetch Delivery Configuration
 function getDeliveryConfig() {
   try {
@@ -220,7 +229,7 @@ function loadDispatchLocations() {
 
 // Find Nearest Store based on GPS coordinates
 function findNearestStore(userLat, userLon) {
-  const activeStores = dispatchLocations.filter((s) => s.is_active !== false);
+  const activeStores = dispatchLocations.filter((s) => s.is_active !== false && s.active !== false && s.status !== "inactive");
   const candidateStores = activeStores.length > 0 ? activeStores : dispatchLocations;
 
   if (candidateStores.length === 0) {
@@ -256,7 +265,20 @@ function computeDelivery() {
 
   // If cart is empty
   if (cartItems.length === 0) {
-    return { fee: 0, distanceKm: 0, isCalculated: false };
+    return { fee: 0, distanceKm: 0, isCalculated: false, isBeyond517501: false };
+  }
+
+  const cleanPin = getNormalizedPincode();
+  const isBeyond517501 = cleanPin !== "517501";
+
+  if (isBeyond517501) {
+    return {
+      fee: 0,
+      distanceKm: customerLocation.distanceKm || 0,
+      isCalculated: true,
+      isFree: false,
+      isBeyond517501: true
+    };
   }
 
   // Free delivery threshold check
@@ -265,7 +287,8 @@ function computeDelivery() {
       fee: 0,
       distanceKm: customerLocation.distanceKm || 0,
       isCalculated: true,
-      isFree: true
+      isFree: true,
+      isBeyond517501: false
     };
   }
 
@@ -278,7 +301,8 @@ function computeDelivery() {
       fee: finalFee,
       distanceKm: km,
       isCalculated: true,
-      isFree: false
+      isFree: false,
+      isBeyond517501: false
     };
   }
 
@@ -287,7 +311,8 @@ function computeDelivery() {
     fee: null,
     distanceKm: null,
     isCalculated: false,
-    isFree: false
+    isFree: false,
+    isBeyond517501: false
   };
 }
 
@@ -446,7 +471,7 @@ function renderAssignedStore() {
   }
   if (storeDistTextEl) {
     if (customerLocation.distanceKm !== null && customerLocation.distanceKm !== undefined) {
-      storeDistTextEl.textContent = `Dispatching from ${store.name} (${customerLocation.distanceKm} km away)`;
+      storeDistTextEl.textContent = `🏥 Dispatching from ${store.name} (${customerLocation.distanceKm} km away)`;
     } else {
       storeDistTextEl.textContent = `Dispatching from ${store.name}`;
     }
@@ -466,33 +491,11 @@ function renderBillBreakdown() {
     itemsSubtotalEl.textContent = `₹${itemsSubtotal}`;
   }
 
-  const delivery = computeDelivery();
+  const cleanPin = getNormalizedPincode();
+  const isBeyond517501 = cleanPin !== "517501";
 
-  if (delivery.isCalculated && delivery.fee !== null) {
-    deliveryFee = delivery.fee;
-    grandTotal = itemsSubtotal + deliveryFee;
-
-    if (deliveryFeeEl) {
-      deliveryFeeEl.textContent = delivery.fee === 0 ? "FREE" : `₹${delivery.fee}`;
-      deliveryFeeEl.className = "bill-amount-val text-teal-800 font-bold";
-    }
-    if (totalAmountEl) {
-      totalAmountEl.textContent = `₹${grandTotal}`;
-      totalAmountEl.className = "bill-amount-val text-teal-900 font-extrabold";
-    }
-    if (stickyGrandTotalEl) {
-      stickyGrandTotalEl.textContent = `₹${grandTotal}`;
-      stickyGrandTotalEl.className = "sticky-price-val text-teal-900";
-    }
-    if (placeOrderBtn) {
-      placeOrderBtn.disabled = false;
-      if (placeOrderBtnText) {
-        placeOrderBtnText.textContent = "Confirm & Place Order";
-      } else {
-        placeOrderBtn.textContent = "Confirm & Place Order";
-      }
-    }
-  } else {
+  // Location not yet detected (initial load state)
+  if (customerLocation.distanceKm === null || customerLocation.distanceKm === undefined) {
     deliveryFee = null;
     grandTotal = null;
 
@@ -514,6 +517,61 @@ function renderBillBreakdown() {
         placeOrderBtnText.textContent = "Detect Location to Place Order";
       } else {
         placeOrderBtn.textContent = "Detect Location to Place Order";
+      }
+    }
+    return;
+  }
+
+  // Location has been detected!
+  if (isBeyond517501) {
+    deliveryFee = 0;
+    grandTotal = itemsSubtotal;
+
+    if (deliveryFeeEl) {
+      deliveryFeeEl.textContent = "Representative will contact you for delivery charges";
+      deliveryFeeEl.className = "bill-amount-val text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5 text-xs font-semibold";
+    }
+    if (totalAmountEl) {
+      totalAmountEl.textContent = `₹${itemsSubtotal} (Representative will contact for delivery charges)`;
+      totalAmountEl.className = "bill-amount-val text-teal-900 font-extrabold text-xs sm:text-sm";
+    }
+    if (stickyGrandTotalEl) {
+      stickyGrandTotalEl.textContent = `₹${itemsSubtotal}`;
+      stickyGrandTotalEl.className = "sticky-price-val text-teal-900 font-bold";
+    }
+    if (placeOrderBtn) {
+      placeOrderBtn.disabled = false;
+      if (placeOrderBtnText) {
+        placeOrderBtnText.textContent = "Confirm & Place Order";
+      } else {
+        placeOrderBtn.textContent = "Confirm & Place Order";
+      }
+    }
+  } else {
+    // Normal 517501 standard distance-based delivery fee
+    const delivery = computeDelivery();
+    const fee = delivery.fee !== null ? delivery.fee : Math.max(40, Math.round((customerLocation.distanceKm || 0) * 15));
+    deliveryFee = fee;
+    grandTotal = itemsSubtotal + fee;
+
+    if (deliveryFeeEl) {
+      deliveryFeeEl.textContent = fee === 0 ? "FREE" : `₹${fee}`;
+      deliveryFeeEl.className = "bill-amount-val text-teal-800 font-bold";
+    }
+    if (totalAmountEl) {
+      totalAmountEl.textContent = `₹${grandTotal}`;
+      totalAmountEl.className = "bill-amount-val text-teal-900 font-extrabold";
+    }
+    if (stickyGrandTotalEl) {
+      stickyGrandTotalEl.textContent = `₹${grandTotal}`;
+      stickyGrandTotalEl.className = "sticky-price-val text-teal-900 font-bold";
+    }
+    if (placeOrderBtn) {
+      placeOrderBtn.disabled = false;
+      if (placeOrderBtnText) {
+        placeOrderBtnText.textContent = "Confirm & Place Order";
+      } else {
+        placeOrderBtn.textContent = "Confirm & Place Order";
       }
     }
   }
@@ -538,16 +596,16 @@ function updateGpsStatusUI(type, message) {
     }
   } else if (type === "error") {
     box.classList.add("gps-status-error");
-    msgEl.textContent = message || "Could not access GPS. Please select your locality or enter your address below.";
+    msgEl.textContent = message || "Could not access GPS. Please enter coordinates or address below.";
     if (syncStatus) {
       syncStatus.textContent = "Location Required";
       syncStatus.className = "text-xs text-rose-700 font-bold";
     }
   } else {
     box.classList.add("gps-status-pending");
-    msgEl.textContent = message || "Please auto-detect GPS or select your delivery area below to compute distance and fee.";
+    msgEl.textContent = message || "Please auto-detect GPS location or enter coordinates below to compute distance and fee.";
     if (syncStatus) {
-      syncStatus.textContent = "GPS or Locality Required";
+      syncStatus.textContent = "GPS Location Required";
       syncStatus.className = "text-xs text-amber-700 font-semibold";
     }
   }
@@ -560,7 +618,7 @@ function detectLocation() {
   const btnText = document.getElementById("detectLocationBtnText");
 
   if (!navigator.geolocation) {
-    updateGpsStatusUI("error", "Geolocation is not supported by your browser. Please select your locality or enter your address below.");
+    updateGpsStatusUI("error", "Geolocation is not supported by your browser. Please enter coordinates or address below.");
     return;
   }
 
@@ -588,6 +646,12 @@ function detectLocation() {
         localStorage.setItem("alphatails_customer_loc", JSON.stringify(customerLocation));
       } catch (e) {}
 
+      // Populate direct coordinate fields
+      const latInput = document.getElementById("coordLatitude");
+      const lonInput = document.getElementById("coordLongitude");
+      if (latInput) latInput.value = lat.toFixed(4);
+      if (lonInput) lonInput.value = lon.toFixed(4);
+
       renderAssignedStore();
       renderBillBreakdown();
       updateGpsStatusUI("success", `GPS verified: Nearest branch is ${nearest.name} (${nearest.distanceKm} km away)`);
@@ -598,7 +662,7 @@ function detectLocation() {
     },
     (err) => {
       console.warn("Geolocation error:", err);
-      updateGpsStatusUI("error", "GPS permission denied or unavailable. Please select your locality or enter your address below.");
+      updateGpsStatusUI("error", "GPS permission denied or unavailable. Please enter coordinates or address below.");
 
       if (btn) btn.disabled = false;
       if (icon) icon.className = "fa-solid fa-crosshairs text-base";
@@ -607,36 +671,64 @@ function detectLocation() {
     {
       enableHighAccuracy: true,
       timeout: 10000,
-      maximumAge: 60000
+      maximumAge: 0
     }
   );
 }
 
-// Geocode and Apply Customer Address / Locality on Checkout Page
-function applyCheckoutAddressOrLocality(source) {
-  const localitySelect = document.getElementById("checkoutLocalitySelect");
-  const addressInput = document.getElementById("customerAddress");
-  const pincodeInput = document.getElementById("customerPincode");
+// Apply Direct Latitude & Longitude Coordinates
+function applyDirectCoordinates() {
+  const latInput = document.getElementById("coordLatitude");
+  const lonInput = document.getElementById("coordLongitude");
+  if (!latInput || !lonInput) return;
 
-  const locality = localitySelect ? localitySelect.value.trim() : "";
-  const address = addressInput ? addressInput.value.trim() : "";
-  const pincode = pincodeInput ? pincodeInput.value.trim() : "";
+  const lat = parseFloat(latInput.value);
+  const lon = parseFloat(lonInput.value);
 
-  let queryText = "";
-  if (source === "select") {
-    queryText = locality;
-    if (addressInput && locality) {
-      addressInput.value = `${locality}, Tirupati`;
-    }
-  } else {
-    queryText = address || locality;
-  }
-
-  if (!queryText && !pincode) {
+  if (isNaN(lat) || isNaN(lon)) {
+    showAlert("Please enter valid latitude and longitude numbers.");
     return;
   }
 
-  const geo = geocodeAddressOrPincode(queryText, pincode);
+  const nearest = findNearestStore(lat, lon);
+  customerLocation = {
+    lat: lat,
+    lon: lon,
+    distanceKm: nearest.distanceKm,
+    isManual: true,
+    assignedStore: nearest
+  };
+
+  try {
+    localStorage.setItem("alphatails_customer_loc", JSON.stringify(customerLocation));
+  } catch (e) {}
+
+  renderAssignedStore();
+  renderBillBreakdown();
+  updateGpsStatusUI("success", `GPS verified: Nearest branch is ${nearest.name} (${nearest.distanceKm} km away)`);
+}
+
+// Geocode and Apply Customer Address / Pincode on Checkout Page
+function applyCheckoutAddressOrLocality(source) {
+  const addressInput = document.getElementById("customerAddress");
+  const pincodeInput = document.getElementById("customerPincode");
+
+  const address = addressInput ? addressInput.value.trim() : "";
+  const pincode = pincodeInput ? pincodeInput.value.trim() : "";
+
+  if (!address && !pincode) {
+    return;
+  }
+
+  // Update real-time bill breakdown for pincode
+  renderBillBreakdown();
+
+  // If GPS is already active, don't overwrite precise coordinates
+  if (customerLocation.lat && !customerLocation.isManual) {
+    return;
+  }
+
+  const geo = geocodeAddressOrPincode(address, pincode);
   if (!geo) return;
 
   const nearest = findNearestStore(geo.lat, geo.lon);
@@ -646,8 +738,8 @@ function applyCheckoutAddressOrLocality(source) {
     lon: geo.lon,
     distanceKm: nearest.distanceKm,
     isManual: false,
-    address: queryText || geo.name,
-    locality: locality || geo.name,
+    address: address || geo.name,
+    locality: geo.name,
     assignedStore: nearest
   };
 
@@ -655,20 +747,10 @@ function applyCheckoutAddressOrLocality(source) {
     localStorage.setItem("alphatails_customer_loc", JSON.stringify(customerLocation));
   } catch (e) {}
 
-  if (locality && addressInput && !addressInput.value) {
-    addressInput.value = `${locality}, Tirupati`;
-  }
-  if (geo.pincode && pincodeInput && !pincodeInput.value) {
-    pincodeInput.value = geo.pincode;
-  }
-  if (!locality && localitySelect) {
-    for (const opt of localitySelect.options) {
-      if (opt.value && geo.name.toLowerCase().includes(opt.value.toLowerCase())) {
-        localitySelect.value = opt.value;
-        break;
-      }
-    }
-  }
+  const latInput = document.getElementById("coordLatitude");
+  const lonInput = document.getElementById("coordLongitude");
+  if (latInput && !latInput.value) latInput.value = geo.lat.toFixed(4);
+  if (lonInput && !lonInput.value) lonInput.value = geo.lon.toFixed(4);
 
   renderAssignedStore();
   renderBillBreakdown();
@@ -849,11 +931,22 @@ async function handlePlaceOrder() {
     return;
   }
 
-  // Verify delivery calculation
-  const delivery = computeDelivery();
-  if (!delivery.isCalculated || delivery.fee === null) {
-    showAlert("Please auto-detect GPS or specify your delivery area before placing order.");
-    return;
+  // Pincode normalization and Beyond 517501 detection
+  const cleanPin = (pincode || "").replace(/\s+/g, "");
+  const isBeyond517501 = cleanPin !== "517501";
+
+  // Verify delivery calculation or location coordinates
+  if (customerLocation.distanceKm === null && !customerLocation.lat) {
+    // Attempt fallback geocoding from address/pincode if user didn't hit GPS
+    const geoFallback = geocodeAddressOrPincode(address, pincode) || { lat: 13.6288, lon: 79.4192, name: "Tirupati City" };
+    const nearest = findNearestStore(geoFallback.lat, geoFallback.lon);
+    customerLocation = {
+      lat: geoFallback.lat,
+      lon: geoFallback.lon,
+      distanceKm: nearest.distanceKm,
+      isManual: true,
+      assignedStore: nearest
+    };
   }
 
   // Prepare UI state
@@ -863,8 +956,13 @@ async function handlePlaceOrder() {
   }
 
   const orderRef = "ORD-" + Math.floor(100000 + Math.random() * 900000);
-  const finalGrandTotal = itemsSubtotal + delivery.fee;
-  const assignedStore = customerLocation.assignedStore || dispatchLocations[0] || DEFAULT_DISPATCH_LOCATIONS[0];
+  const assignedStore = customerLocation.assignedStore || findNearestStore(customerLocation.lat || 13.6288, customerLocation.lon || 79.4192);
+  const distKm = customerLocation.distanceKm !== null ? customerLocation.distanceKm : (assignedStore.distanceKm || 0);
+
+  const delivery = computeDelivery();
+  const deliveryFeeVal = isBeyond517501 ? 0 : (delivery.fee !== null ? delivery.fee : Math.max(40, Math.round(distKm * 15)));
+  const finalGrandTotal = isBeyond517501 ? itemsSubtotal : (itemsSubtotal + deliveryFeeVal);
+  const deliveryNotes = isBeyond517501 ? "Pincode beyond 517501 - representative will contact for delivery charges" : null;
 
   let currentUserId = null;
   try {
@@ -887,17 +985,25 @@ async function handlePlaceOrder() {
     shipping_address: address,
     city: city,
     pincode: pincode,
+    lat: customerLocation.lat,
+    lon: customerLocation.lon,
+    latitude: customerLocation.lat,
+    longitude: customerLocation.lon,
     items: cartItems,
     raw_items_snapshot: {
       items: cartItems,
       items_subtotal: itemsSubtotal,
-      delivery_distance_km: delivery.distanceKm,
-      delivery_fee: delivery.fee,
-      dispatch_store: assignedStore.name
+      delivery_distance_km: distKm,
+      delivery_fee: deliveryFeeVal,
+      delivery_notes: deliveryNotes,
+      dispatch_store: assignedStore.name,
+      lat: customerLocation.lat,
+      lon: customerLocation.lon
     },
     items_subtotal: itemsSubtotal,
-    delivery_distance_km: delivery.distanceKm,
-    delivery_fee: delivery.fee,
+    delivery_distance_km: distKm,
+    delivery_fee: deliveryFeeVal,
+    delivery_notes: deliveryNotes,
     total_amount: finalGrandTotal,
     dispatch_store: assignedStore.name,
     payment_method: selectedPaymentMethod,
@@ -922,9 +1028,12 @@ async function handlePlaceOrder() {
     raw_items_snapshot: {
       items: cartItems,
       items_subtotal: itemsSubtotal,
-      delivery_distance_km: delivery.distanceKm,
-      delivery_fee: delivery.fee,
-      dispatch_store: assignedStore.name
+      delivery_distance_km: distKm,
+      delivery_fee: deliveryFeeVal,
+      delivery_notes: deliveryNotes,
+      dispatch_store: assignedStore.name,
+      lat: customerLocation.lat,
+      lon: customerLocation.lon
     }
   };
   if (currentUserId) {
@@ -971,7 +1080,10 @@ function showOrderConfirmationScreen(order) {
   const branchEl = document.getElementById("confirmDispatchBranch");
   const addressEl = document.getElementById("confirmDeliveryAddress");
   const paymentEl = document.getElementById("confirmPaymentMethod");
+  const deliveryChargeVal = document.getElementById("confirmDeliveryChargeVal");
   const totalEl = document.getElementById("confirmTotalPaid");
+  const beyondNotice = document.getElementById("confirmBeyondNotice");
+  const subheading = document.getElementById("confirmationSubheading");
 
   if (refEl) refEl.textContent = order.order_ref;
   if (branchEl) branchEl.textContent = order.dispatch_store || "AlphaTails Main Clinic";
@@ -979,7 +1091,40 @@ function showOrderConfirmationScreen(order) {
   if (paymentEl) {
     paymentEl.textContent = order.payment_method === "UPI" ? "UPI / QR on Delivery" : "Cash on Delivery (COD)";
   }
-  if (totalEl) totalEl.textContent = `₹${order.total_amount}`;
+
+  const cleanPin = (order.pincode || "").replace(/\s+/g, "");
+  const isBeyond517501 = cleanPin !== "517501" || (order.delivery_notes && order.delivery_notes.includes("beyond 517501"));
+
+  if (isBeyond517501) {
+    if (beyondNotice) {
+      beyondNotice.classList.remove("hidden");
+      beyondNotice.textContent = "Order is placed. For delivery charges, our representative will contact you.";
+    }
+    if (subheading) {
+      subheading.textContent = "Order is placed. For delivery charges, our representative will contact you.";
+    }
+    if (deliveryChargeVal) {
+      deliveryChargeVal.textContent = "Representative will contact you";
+      deliveryChargeVal.className = "font-bold text-amber-800 text-xs sm:text-sm";
+    }
+    if (totalEl) {
+      totalEl.textContent = `₹${order.total_amount}`;
+    }
+  } else {
+    if (beyondNotice) {
+      beyondNotice.classList.add("hidden");
+    }
+    if (subheading) {
+      subheading.textContent = "Thank you for shopping with AlphaTails Pet Care.";
+    }
+    if (deliveryChargeVal) {
+      deliveryChargeVal.textContent = order.delivery_fee === 0 ? "FREE" : `₹${order.delivery_fee}`;
+      deliveryChargeVal.className = "font-bold text-teal-800";
+    }
+    if (totalEl) {
+      totalEl.textContent = `₹${order.total_amount}`;
+    }
+  }
 
   if (overlay) {
     overlay.classList.remove("hidden");
@@ -1019,9 +1164,22 @@ function setupEventListeners() {
     detectBtn.addEventListener("click", detectLocation);
   }
 
-  const localitySelect = document.getElementById("checkoutLocalitySelect");
-  if (localitySelect) {
-    localitySelect.addEventListener("change", () => applyCheckoutAddressOrLocality("select"));
+  const applyCoordBtn = document.getElementById("applyCoordinatesBtn");
+  if (applyCoordBtn) {
+    applyCoordBtn.addEventListener("click", applyDirectCoordinates);
+  }
+
+  const latInput = document.getElementById("coordLatitude");
+  const lonInput = document.getElementById("coordLongitude");
+  if (latInput) {
+    latInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") applyDirectCoordinates();
+    });
+  }
+  if (lonInput) {
+    lonInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") applyDirectCoordinates();
+    });
   }
 
   const addressInput = document.getElementById("customerAddress");
@@ -1039,7 +1197,7 @@ function setupEventListeners() {
     let pinDebounce;
     pincodeInput.addEventListener("input", () => {
       clearTimeout(pinDebounce);
-      pinDebounce = setTimeout(() => applyCheckoutAddressOrLocality("pin_input"), 200);
+      pinDebounce = setTimeout(() => applyCheckoutAddressOrLocality("pin_input"), 100);
     });
     pincodeInput.addEventListener("change", () => applyCheckoutAddressOrLocality("pin_change"));
   }

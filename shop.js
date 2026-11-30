@@ -315,7 +315,6 @@ const cartGrandTotal = document.getElementById("cartGrandTotal");
 const proceedToCheckoutBtn = document.getElementById("proceedToCheckoutBtn");
 const detectLocationBtn = document.getElementById("detectLocationBtn");
 const locationStatusText = document.getElementById("locationStatusText");
-const cartLocalitySelect = document.getElementById("cartLocalitySelect");
 const cartAddressInput = document.getElementById("cartAddressInput");
 const applyCartAddressBtn = document.getElementById("applyCartAddressBtn");
 
@@ -781,7 +780,7 @@ function toggleCartDrawer(open) {
 // Request and Compute Customer GPS Location
 function requestCustomerLocation() {
   if (!navigator.geolocation) {
-    showShopToast("Geolocation is not supported by your browser. Please select your delivery area.");
+    showShopToast("Geolocation is not supported by your browser. Please enter coordinates or delivery address.");
     return;
   }
 
@@ -810,6 +809,8 @@ function requestCustomerLocation() {
           id: nearest.id,
           name: nearest.name,
           address: nearest.address,
+          lat: nearest.lat,
+          lon: nearest.lon,
           distanceKm: distance
         }
       };
@@ -819,6 +820,11 @@ function requestCustomerLocation() {
       } catch (e) {
         console.warn(e);
       }
+
+      const latInput = document.getElementById("cartLatInput");
+      const lonInput = document.getElementById("cartLonInput");
+      if (latInput) latInput.value = userLat.toFixed(4);
+      if (lonInput) lonInput.value = userLon.toFixed(4);
 
       if (detectLocationBtn) {
         detectLocationBtn.disabled = false;
@@ -839,38 +845,68 @@ function requestCustomerLocation() {
       if (locationStatusText) {
         locationStatusText.innerHTML = `
           <span class="loc-badge-warning"><i class="fa-solid fa-triangle-exclamation"></i> GPS location access not granted.</span>
-          <br>Please select your locality from the dropdown below or enter your delivery address.
+          <br>Please enter coordinates or delivery address below.
         `;
       }
     },
-    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
   );
 }
 
-// Geocode and Apply Customer Address / Locality in Cart Drawer
-function applyCustomerAddressOrLocality(source) {
-  const localitySelect = document.getElementById("cartLocalitySelect");
-  const addressInput = document.getElementById("cartAddressInput");
-  const selectedLocality = localitySelect ? localitySelect.value.trim() : "";
-  const enteredAddress = addressInput ? addressInput.value.trim() : "";
+// Apply Direct Latitude & Longitude in Shop Cart Drawer
+function applyDirectCoordinatesInShop() {
+  const latInput = document.getElementById("cartLatInput");
+  const lonInput = document.getElementById("cartLonInput");
+  if (!latInput || !lonInput) return;
 
-  let queryText = "";
-  if (source === "select") {
-    queryText = selectedLocality;
-    if (addressInput && selectedLocality) {
-      addressInput.value = `${selectedLocality}, Tirupati`;
-    }
-  } else {
-    queryText = enteredAddress || selectedLocality;
-  }
+  const lat = parseFloat(latInput.value);
+  const lon = parseFloat(lonInput.value);
 
-  if (!queryText) {
+  if (isNaN(lat) || isNaN(lon)) {
+    showShopToast("Please enter valid latitude and longitude numbers.");
     return;
   }
 
-  const geo = geocodeAddressOrPincode(queryText, "");
+  const nearest = findNearestStore(lat, lon, cartItems);
+  customerLocation = {
+    lat: lat,
+    lon: lon,
+    distanceKm: nearest.distanceKm,
+    isManual: true,
+    assignedStore: {
+      id: nearest.id,
+      name: nearest.name,
+      address: nearest.address,
+      lat: nearest.lat,
+      lon: nearest.lon,
+      distanceKm: nearest.distanceKm
+    }
+  };
+
+  try {
+    localStorage.setItem('alphatails_customer_loc', JSON.stringify(customerLocation));
+  } catch (e) {
+    console.warn(e);
+  }
+
+  updateStoreAddressUI();
+  updateLocationStatusUI();
+  updateCartUI();
+  showShopToast(`📍 Coordinates set: ${nearest.name} (${nearest.distanceKm} km away)`);
+}
+
+// Geocode and Apply Customer Address / Pincode in Cart Drawer
+function applyCustomerAddressOrLocality(source) {
+  const addressInput = document.getElementById("cartAddressInput");
+  const enteredAddress = addressInput ? addressInput.value.trim() : "";
+
+  if (!enteredAddress) {
+    return;
+  }
+
+  const geo = geocodeAddressOrPincode(enteredAddress, "");
   if (!geo) {
-    showShopToast("Could not locate area in Tirupati. Please choose a locality from the dropdown.");
+    showShopToast("Could not locate area in Tirupati. Please enter valid address or coordinates.");
     return;
   }
 
@@ -882,12 +918,14 @@ function applyCustomerAddressOrLocality(source) {
     lon: geo.lon,
     distanceKm: distance,
     isManual: false,
-    address: queryText || geo.name,
-    locality: selectedLocality || geo.name,
+    address: enteredAddress,
+    pincode: geo.pincode || "",
     assignedStore: {
       id: nearest.id,
       name: nearest.name,
       address: nearest.address,
+      lat: nearest.lat,
+      lon: nearest.lon,
       distanceKm: distance
     }
   };
@@ -898,18 +936,10 @@ function applyCustomerAddressOrLocality(source) {
     console.warn(e);
   }
 
-  // Pre-sync input values if one was chosen
-  if (selectedLocality && addressInput && !addressInput.value) {
-    addressInput.value = `${selectedLocality}, Tirupati`;
-  }
-  if (!selectedLocality && localitySelect) {
-    for (const opt of localitySelect.options) {
-      if (opt.value && geo.name.toLowerCase().includes(opt.value.toLowerCase())) {
-        localitySelect.value = opt.value;
-        break;
-      }
-    }
-  }
+  const latInput = document.getElementById("cartLatInput");
+  const lonInput = document.getElementById("cartLonInput");
+  if (latInput && !latInput.value) latInput.value = geo.lat.toFixed(4);
+  if (lonInput && !lonInput.value) lonInput.value = geo.lon.toFixed(4);
 
   updateStoreAddressUI();
   updateLocationStatusUI();
@@ -1051,10 +1081,23 @@ function setupEventListeners() {
     detectLocationBtn.addEventListener("click", requestCustomerLocation);
   }
 
-  // 9. Locality Selector & Address Input in Cart Drawer
-  const localitySelectEl = document.getElementById("cartLocalitySelect");
-  if (localitySelectEl) {
-    localitySelectEl.addEventListener("change", () => applyCustomerAddressOrLocality("select"));
+  // 9. Coordinates & Address Input in Cart Drawer
+  const applyCartCoordBtn = document.getElementById("applyCartCoordBtn");
+  if (applyCartCoordBtn) {
+    applyCartCoordBtn.addEventListener("click", applyDirectCoordinatesInShop);
+  }
+
+  const cartLatInput = document.getElementById("cartLatInput");
+  const cartLonInput = document.getElementById("cartLonInput");
+  if (cartLatInput) {
+    cartLatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") applyDirectCoordinatesInShop();
+    });
+  }
+  if (cartLonInput) {
+    cartLonInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") applyDirectCoordinatesInShop();
+    });
   }
 
   const addressInputEl = document.getElementById("cartAddressInput");
@@ -1084,8 +1127,8 @@ function setupEventListeners() {
       const allStores = getDispatchLocations();
       const defaultStore = allStores.find(s => s.active !== false) || DEFAULT_DISPATCH_LOCATIONS[0];
       customerLocation = {
-        lat: null,
-        lon: null,
+        lat: defaultStore.lat || 13.6288,
+        lon: defaultStore.lon || 79.4192,
         distanceKm: dist,
         isManual: true,
         assignedStore: {
@@ -1293,9 +1336,14 @@ async function handleOrderSubmit(e) {
   const pincode = document.getElementById("cPincode")?.value.trim() || "";
   const paymentMethod = document.getElementById("orderPaymentMethod")?.value || "COD";
 
+  const cleanPin = pincode.replace(/\s+/g, "");
+  const isBeyond517501 = cleanPin !== "517501";
+  const deliveryNotes = isBeyond517501 ? "Pincode beyond 517501 - representative will contact for delivery charges" : null;
+
   const subtotal = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (item.qty || 1), 0);
   const delivery = computeDeliveryDetails(subtotal);
-  const grandTotal = subtotal + delivery.fee;
+  const deliveryFeeVal = isBeyond517501 ? 0 : (delivery.fee || 0);
+  const grandTotal = isBeyond517501 ? subtotal : (subtotal + deliveryFeeVal);
   const orderRef = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
 
   // Retrieve authenticated user_id from session (safe for guest users)
@@ -1326,10 +1374,13 @@ async function handleOrderSubmit(e) {
     raw_items_snapshot: {
       items: cartItems,
       items_subtotal: subtotal,
-      delivery_distance_km: delivery.distanceKm,
-      delivery_fee: delivery.fee,
+      delivery_distance_km: delivery.distanceKm || 0,
+      delivery_fee: deliveryFeeVal,
+      delivery_notes: deliveryNotes,
       dispatch_store: customerLocation.assignedStore ? customerLocation.assignedStore.name : "AlphaTails Main Clinic",
-      dispatch_store_id: customerLocation.assignedStore ? customerLocation.assignedStore.id : "hub-1"
+      dispatch_store_id: customerLocation.assignedStore ? customerLocation.assignedStore.id : "hub-1",
+      lat: customerLocation.lat,
+      lon: customerLocation.lon
     },
     created_at: new Date().toISOString()
   };
@@ -1360,15 +1411,28 @@ async function handleOrderSubmit(e) {
     updateCartUI();
 
     if (statusMsg) {
-      statusMsg.innerHTML = `
-        <div class="text-teal-700 bg-teal-50 border border-teal-200 rounded-lg p-3 mt-3">
-          <p class="font-bold">🎉 Order Placed Successfully!</p>
-          <p class="text-xs mt-1">Your order reference is <strong>${orderRef}</strong>. We will deliver to your address shortly.</p>
-        </div>
-      `;
+      if (isBeyond517501) {
+        statusMsg.innerHTML = `
+          <div class="text-teal-700 bg-teal-50 border border-teal-200 rounded-lg p-3 mt-3">
+            <p class="font-bold">🎉 Order Placed Successfully! Order is placed. For delivery charges, our representative will contact you.</p>
+            <p class="text-xs mt-1">Your order reference is <strong>${orderRef}</strong>. Our representative will contact you regarding delivery charges.</p>
+          </div>
+        `;
+      } else {
+        statusMsg.innerHTML = `
+          <div class="text-teal-700 bg-teal-50 border border-teal-200 rounded-lg p-3 mt-3">
+            <p class="font-bold">🎉 Order Placed Successfully!</p>
+            <p class="text-xs mt-1">Your order reference is <strong>${orderRef}</strong>. We will deliver to your address shortly.</p>
+          </div>
+        `;
+      }
     }
 
-    showShopToast(`🎉 Order ${orderRef} placed successfully!`);
+    if (isBeyond517501) {
+      showShopToast("Order is placed. For delivery charges, our representative will contact you.");
+    } else {
+      showShopToast(`🎉 Order ${orderRef} placed successfully!`);
+    }
 
     // Auto-redirect to homepage after 2.5 seconds
     setTimeout(() => {
