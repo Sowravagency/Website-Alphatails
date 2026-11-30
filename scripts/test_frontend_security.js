@@ -340,8 +340,8 @@ async function runSecuritySuite() {
             await page.goto(`${BASE_URL}/shop.html`, { waitUntil: 'domcontentloaded' });
             await page.waitForTimeout(500);
 
-            // Click "Dog Food" filter
-            const filterBtn = page.locator('.filter-btn[data-cat="dogfood"]').first();
+            // Click "Accessories" filter
+            const filterBtn = page.locator('.filter-btn[data-cat="Accessories"]').first();
             await filterBtn.click();
             await page.waitForTimeout(400);
 
