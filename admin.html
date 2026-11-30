@@ -671,6 +671,7 @@
                         <img id="edit-prod-thumb" src="" alt="Thumbnail" style="width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; background: #f8fafc; flex-shrink: 0;">
                         <input type="text" id="edit-prod-image" class="modal-input" placeholder="Image URL or upload from device" style="flex: 1; font-size: 0.82rem;">
                     </div>
+                    <div id="edit-prod-upload-status" style="display: none; font-size: 0.78rem; font-weight: 600; margin-top: 6px; padding: 6px 10px; border-radius: 6px; transition: all 0.2s;"></div>
                     <input type="file" id="edit-prod-file-input" accept="image/*" style="display: none;">
                 </div>
             </div>
@@ -777,6 +778,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Admin Notification Toast Container -->
+    <div id="admin-toast-container" style="position: fixed; bottom: 24px; right: 24px; z-index: 999999; display: flex; flex-direction: column; gap: 10px; max-width: 420px; pointer-events: none;"></div>
 
     <!-- Supabase Connection & Admin Script -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

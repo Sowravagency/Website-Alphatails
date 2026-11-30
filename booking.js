@@ -443,16 +443,24 @@ async function sendBookingConfirmation(booking) {
             })
         });
 
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
 
-        if (!response.ok || !result.success) {
-            throw new Error(result.message || 'SMS failed');
+        // Gracefully handle unconfigured Twilio without throwing or breaking booking flow
+        if (result && result.skipped && result.reason === 'TWILIO_NOT_CONFIGURED') {
+            console.info('[SMS/TWILIO_NOTICE] SMS confirmation skipped: Twilio credentials not configured on server.');
+            return false;
         }
 
-        console.log('SMS submitted:', result.messageSid);
+        if (!response.ok || (!result.ok && !result.success)) {
+            console.warn('[SMS/DISPATCH_NOTICE] SMS confirmation was not sent:', result?.message || result?.error || `HTTP ${response.status}`);
+            return false;
+        }
+
+        const sid = result.sid || result.messageSid || 'confirmed';
+        console.log('[SMS/CONFIRMED] Booking SMS sent successfully:', { ok: true, sid, bookingId: result.bookingId || booking.id });
         return true;
     } catch (error) {
-        console.error('SMS error:', error);
+        console.warn('[SMS/DISPATCH_NOTICE] Non-blocking SMS notice:', error.message || error);
         return false;
     }
 }

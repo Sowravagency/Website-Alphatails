@@ -5,6 +5,60 @@ let sortMode = "featured";
 let cartItems = []; // Current cart items
 let dynamicProducts = [];
 
+// High-fidelity SVG Fallback for Storefront Products
+const FALLBACK_PRODUCT_IMAGE_SVG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" fill="none">
+  <rect width="400" height="400" fill="#f8fafc"/>
+  <rect x="20" y="20" width="360" height="360" rx="16" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="2"/>
+  <g transform="translate(150, 130)" stroke="#0f766e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M50 15 C30 15, 15 30, 15 50 C15 70, 35 88, 50 100 C65 88, 85 70, 85 50 C85 30, 70 15, 50 15 Z" fill="#ccfbf1"/>
+    <circle cx="30" cy="30" r="8" fill="#0f766e"/>
+    <circle cx="70" cy="30" r="8" fill="#0f766e"/>
+    <circle cx="12" cy="50" r="6" fill="#0f766e"/>
+    <circle cx="88" cy="50" r="6" fill="#0f766e"/>
+  </g>
+  <text x="200" y="270" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#0f766e" text-anchor="middle">AlphaTails Store</text>
+  <text x="200" y="295" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#94a3b8" text-anchor="middle">Product Preview</text>
+</svg>
+`.trim());
+
+// Delegated Error Fallback for Storefront Images (CSP-safe, no inline onerror handlers)
+if (typeof document !== 'undefined') {
+  document.addEventListener('error', function(event) {
+    const target = event.target;
+    if (target && target.tagName === 'IMG') {
+      if (!target.dataset.fallbackApplied) {
+        target.dataset.fallbackApplied = 'true';
+        target.src = FALLBACK_PRODUCT_IMAGE_SVG;
+        target.classList.add('img-fallback-applied');
+      }
+    }
+  }, true);
+}
+
+/**
+ * Resolves storefront product image URLs ensuring Cloudflare R2, Supabase storage,
+ * external HTTPS, and data URLs all render seamlessly with graceful fallback.
+ */
+function resolveStorefrontImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return FALLBACK_PRODUCT_IMAGE_SVG;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return FALLBACK_PRODUCT_IMAGE_SVG;
+  }
+  // Cloudflare R2, Supabase storage, or any secure external image URL
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed;
+  }
+  // Base64 Data URLs
+  if (trimmed.startsWith('data:image/')) {
+    return trimmed;
+  }
+  return trimmed;
+}
+
 // Default AlphaTails Delivery & Location Settings (Tirupati Base Clinic)
 const DEFAULT_DELIVERY_CONFIG = {
   ratePerKm: 15,
@@ -417,7 +471,7 @@ async function fetchProductsFromSupabase() {
           price: Number(item.price),
           mrp: Number(item.mrp || item.price * 1.2),
           badge: item.badge || 'Bestseller',
-          image: item.image_url || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80',
+          image: resolveStorefrontImageUrl(item.image_url),
           stock: item.stock
         }));
       }
@@ -509,7 +563,7 @@ function renderProducts() {
     const safeBadge = escapeHtml(item.badge);
     const safeCat = escapeHtml(item.category);
     const safePet = escapeHtml(item.petType);
-    const safeImage = escapeHtml(item.image);
+    const safeImage = escapeHtml(resolveStorefrontImageUrl(item.image));
     const safeId = escapeHtml(item.id);
 
     // Check how many of this item are currently in the cart
@@ -571,7 +625,7 @@ function addToCart(productId) {
       id: product.id,
       name: product.name,
       price: product.price,
-      image: product.image,
+      image: resolveStorefrontImageUrl(product.image),
       qty: 1
     });
   }
@@ -682,7 +736,7 @@ function updateCartUI() {
   // Render items in drawer
   cartItemsList.innerHTML = cartItems.map(item => {
     const safeName = escapeHtml(item.name);
-    const safeImage = escapeHtml(item.image);
+    const safeImage = escapeHtml(resolveStorefrontImageUrl(item.image));
     const safeId = escapeHtml(item.id);
     const qty = item.qty || 1;
     const price = Number(item.price) || 0;

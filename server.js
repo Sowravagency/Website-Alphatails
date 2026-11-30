@@ -39,7 +39,16 @@ app.use(helmet({
                 "https://cdn.jsdelivr.net"
             ],
             fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com", "data:"],
-            imgSrc: ["'self'", "data:", "blob:", "https:"],
+            imgSrc: [
+                "'self'",
+                "data:",
+                "blob:",
+                "https:",
+                "*.r2.dev",
+                "https://*.r2.dev",
+                "https://*.r2.cloudflarestorage.com",
+                ...(process.env.R2_PUBLIC_BASE_URL ? [process.env.R2_PUBLIC_BASE_URL] : [])
+            ],
             connectSrc: [
                 "'self'",
                 "https://hknuzqtfqpfulsgaqnhh.supabase.co",
@@ -121,7 +130,13 @@ app.use(cors({
 }));
 
 // 4. Request Body Size Limit (Anti-DoS / Payload limit)
-app.use(express.json({ limit: '10kb' }));
+app.use((req, res, next) => {
+    // Allow upload endpoint to process up to 5MB image payloads
+    if (req.path === '/api/upload-image') {
+        return next();
+    }
+    express.json({ limit: '10kb' })(req, res, next);
+});
 
 // 5. Rate Limiting (Brute Force / Abuse Protection)
 const globalLimiter = rateLimit({
@@ -331,12 +346,17 @@ try {
     console.warn('API handler load notice:', e.message);
 }
 
-// Image Upload Endpoint with Magic-Byte Inspection (Issue D)
+// Image Upload Endpoint with Cloudflare R2 & Magic-Byte Inspection
 try {
     const uploadHandler = require('./api/upload-image.js');
-    app.post('/api/upload-image', express.raw({ type: ['image/*', 'application/octet-stream', 'text/plain', '*/*'], limit: '5mb' }), (req, res) => {
-        uploadHandler(req, res);
-    });
+    app.all(
+        '/api/upload-image',
+        express.json({ limit: '5mb' }),
+        express.raw({ type: ['image/*', 'application/octet-stream', 'text/plain', '*/*'], limit: '5mb' }),
+        (req, res) => {
+            uploadHandler(req, res);
+        }
+    );
 } catch (e) {
     console.warn('Upload handler load notice:', e.message);
 }

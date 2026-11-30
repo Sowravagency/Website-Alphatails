@@ -608,6 +608,190 @@ function renderInventoryTable() {
     });
 }
 
+// High-fidelity SVG Fallback for Admin Product Previews
+const FALLBACK_PRODUCT_IMAGE_SVG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" fill="none">
+  <rect width="400" height="400" fill="#f8fafc"/>
+  <rect x="20" y="20" width="360" height="360" rx="16" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="2"/>
+  <g transform="translate(150, 130)" stroke="#0f766e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M50 15 C30 15, 15 30, 15 50 C15 70, 35 88, 50 100 C65 88, 85 70, 85 50 C85 30, 70 15, 50 15 Z" fill="#ccfbf1"/>
+    <circle cx="30" cy="30" r="8" fill="#0f766e"/>
+    <circle cx="70" cy="30" r="8" fill="#0f766e"/>
+    <circle cx="12" cy="50" r="6" fill="#0f766e"/>
+    <circle cx="88" cy="50" r="6" fill="#0f766e"/>
+  </g>
+  <text x="200" y="270" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#0f766e" text-anchor="middle">AlphaTails Store</text>
+  <text x="200" y="295" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#94a3b8" text-anchor="middle">Product Preview</text>
+</svg>
+`.trim());
+
+// Delegated Error Fallback for Admin Portal Images (CSP-safe, zero inline onerror handlers)
+if (typeof document !== 'undefined') {
+    document.addEventListener('error', function(event) {
+        const target = event.target;
+        if (target && target.tagName === 'IMG') {
+            if (!target.dataset.fallbackApplied) {
+                target.dataset.fallbackApplied = 'true';
+                target.src = FALLBACK_PRODUCT_IMAGE_SVG;
+                target.classList.add('img-fallback-applied');
+            }
+        }
+    }, true);
+}
+
+// Retrieve Admin Auth Token (Supabase JWT or stored admin key)
+async function getAdminAuthToken() {
+    const sb = typeof getSupabase === 'function' ? getSupabase() : (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
+    if (sb && sb.auth) {
+        try {
+            const { data } = await sb.auth.getSession();
+            if (data?.session?.access_token) {
+                return data.session.access_token;
+            }
+        } catch (e) {
+            console.warn('[AUTH] Could not retrieve session access token:', e);
+        }
+    }
+    if (typeof window !== 'undefined' && window.__ADMIN_AUTH_TOKEN__) {
+        return window.__ADMIN_AUTH_TOKEN__;
+    }
+    const stored = localStorage.getItem('alphatails_admin_token') ||
+                   localStorage.getItem('alphatails_admin_key') ||
+                   sessionStorage.getItem('alphatails_admin_token');
+    if (stored) return stored;
+
+    return '';
+}
+
+// Modern Admin Toast Notification System
+function showAdminToast(message, type = 'info', durationMs = 4500) {
+    let container = document.getElementById('admin-toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'admin-toast-container';
+        container.style.cssText = 'position: fixed; bottom: 24px; right: 24px; z-index: 999999; display: flex; flex-direction: column; gap: 10px; max-width: 420px; pointer-events: none;';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.style.cssText = 'pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 12px; font-size: 0.85rem; font-weight: 600; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2), 0 8px 10px -6px rgba(0,0,0,0.1); transition: all 0.25s ease; opacity: 0; transform: translateY(12px); border: 1px solid rgba(0,0,0,0.06);';
+
+    let iconHtml = '<i class="fa-solid fa-circle-info"></i>';
+    let bg = '#1e293b';
+    let color = '#f8fafc';
+
+    function setAppearance(curType, curMsg) {
+        if (curType === 'success') {
+            bg = '#0f766e';
+            color = '#ffffff';
+            iconHtml = '<i class="fa-solid fa-circle-check" style="font-size: 1.1rem;"></i>';
+        } else if (curType === 'error') {
+            bg = '#b91c1c';
+            color = '#ffffff';
+            iconHtml = '<i class="fa-solid fa-triangle-exclamation" style="font-size: 1.1rem;"></i>';
+        } else if (curType === 'loading') {
+            bg = '#0284c7';
+            color = '#ffffff';
+            iconHtml = '<i class="fa-solid fa-spinner fa-spin" style="font-size: 1.1rem;"></i>';
+        } else if (curType === 'warning') {
+            bg = '#d97706';
+            color = '#ffffff';
+            iconHtml = '<i class="fa-solid fa-circle-exclamation" style="font-size: 1.1rem;"></i>';
+        } else {
+            bg = '#1e293b';
+            color = '#f8fafc';
+            iconHtml = '<i class="fa-solid fa-circle-info" style="font-size: 1.1rem;"></i>';
+        }
+        toast.style.background = bg;
+        toast.style.color = color;
+        toast.innerHTML = `<span style="flex-shrink:0;">${iconHtml}</span><span style="flex:1; line-height: 1.35;">${escapeHtml(curMsg)}</span>`;
+    }
+
+    setAppearance(type, message);
+    container.appendChild(toast);
+
+    requestAnimationFrame(() => {
+        toast.style.opacity = '1';
+        toast.style.transform = 'translateY(0)';
+    });
+
+    let autoCloseTimer = null;
+    function scheduleAutoClose(ms) {
+        if (autoCloseTimer) clearTimeout(autoCloseTimer);
+        autoCloseTimer = setTimeout(() => {
+            close();
+        }, ms);
+    }
+
+    function close() {
+        if (autoCloseTimer) clearTimeout(autoCloseTimer);
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 300);
+    }
+
+    if (type !== 'loading') {
+        scheduleAutoClose(durationMs);
+    }
+
+    return {
+        update(newMessage, newType = 'info', newDuration = 4000) {
+            setAppearance(newType, newMessage);
+            if (newType !== 'loading') {
+                scheduleAutoClose(newDuration);
+            }
+        },
+        close
+    };
+}
+
+// Upload Image to Cloudflare R2 with optional server-side Supabase auto-sync
+async function uploadImageToCloudflareR2({ dataUrl, folder = 'products', targetEntity = null, statusCallback = null }) {
+    if (!dataUrl || typeof dataUrl !== 'string') {
+        throw new Error('No image file or data URL payload provided.');
+    }
+
+    if (statusCallback) statusCallback('Authenticating session...');
+    const token = await getAdminAuthToken();
+
+    const headers = {
+        'Content-Type': 'application/json'
+    };
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const payload = {
+        dataUrl,
+        folder
+    };
+
+    if (targetEntity && targetEntity.table && targetEntity.recordId) {
+        payload.table = targetEntity.table;
+        payload.recordId = targetEntity.recordId;
+        payload.column = targetEntity.column || 'image_url';
+    }
+
+    if (statusCallback) statusCallback('Uploading to Cloudflare R2...');
+
+    const response = await fetch('/api/upload-image', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.ok) {
+        const errorMsg = result.message || result.error || `Upload failed with status HTTP ${response.status}`;
+        throw new Error(errorMsg);
+    }
+
+    return result;
+}
+
 // State for product image handling
 let selectedProductImageFile = null;
 let selectedProductImageDataUrl = null;
@@ -771,34 +955,40 @@ function clearSelectedImage() {
     if (previewContainer) previewContainer.style.display = 'none';
 }
 
-// Upload file to Supabase storage with automatic fallback to data URL
-async function resolveProductImageUrl(file, fallbackDataUrl) {
-    if (file && typeof supabaseClient !== 'undefined' && supabaseClient.storage) {
-        try {
-            // Cryptographically randomized storage filename (prevents file overwrites and path traversal)
-            const randomId = typeof crypto !== 'undefined' && crypto.randomUUID 
-                ? crypto.randomUUID() 
-                : (Math.random().toString(36).substring(2) + Date.now().toString(36));
-            const safeExt = file.type === 'image/png' ? 'png' : (file.type === 'image/webp' ? 'webp' : 'jpg');
-            const path = `prod_${randomId}.${safeExt}`;
-
-            const { data, error } = await supabaseClient.storage
-                .from('product-images')
-                .upload(path, file, { cacheControl: '3600', upsert: false });
-
-            if (!error && data?.path) {
-                const { data: pubData } = supabaseClient.storage
-                    .from('product-images')
-                    .getPublicUrl(data.path);
-                if (pubData?.publicUrl) {
-                    return pubData.publicUrl;
-                }
-            }
-        } catch (e) {
-            console.warn('Supabase storage bucket fallback:', e);
-        }
+// Upload file to Cloudflare R2 storage via /api/upload-image with atomic sync
+async function resolveProductImageUrl(file, fallbackDataUrl, targetEntity = null) {
+    // If already a valid HTTPS/HTTP URL (e.g. Unsplash or existing R2 URL) and no new file was provided, preserve it
+    if ((!file || !(file instanceof Blob)) && typeof fallbackDataUrl === 'string' && (fallbackDataUrl.startsWith('http://') || fallbackDataUrl.startsWith('https://'))) {
+        return fallbackDataUrl;
     }
-    return fallbackDataUrl;
+
+    let dataUrl = fallbackDataUrl;
+
+    if (file && (file instanceof Blob)) {
+        const processed = await processImageFile(file);
+        dataUrl = processed.dataUrl;
+    }
+
+    if (!dataUrl || typeof dataUrl !== 'string') {
+        throw new Error('No image data available to upload.');
+    }
+
+    const toast = showAdminToast('Uploading image to Cloudflare R2...', 'loading');
+
+    try {
+        const uploadResult = await uploadImageToCloudflareR2({
+            dataUrl,
+            folder: 'products',
+            targetEntity
+        });
+
+        const publicUrl = uploadResult.url || uploadResult.publicUrl;
+        toast.update('Image uploaded to Cloudflare R2' + (uploadResult.synced ? ' & synced to database!' : '!'), 'success', 3500);
+        return publicUrl;
+    } catch (err) {
+        toast.update('Cloudflare R2 upload failed: ' + err.message, 'error', 6000);
+        throw err;
+    }
 }
 
 // Handle image upload in Edit Product modal
@@ -806,17 +996,72 @@ async function handleEditFileSelect(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
 
+    const productId = document.getElementById('edit-prod-id').value;
+    const thumb = document.getElementById('edit-prod-thumb');
+    const editImgInput = document.getElementById('edit-prod-image');
+    const statusEl = document.getElementById('edit-prod-upload-status');
+
     try {
+        // Step 1: Client-side optimization and instant preview
         const processed = await processImageFile(file);
-        const thumb = document.getElementById('edit-prod-thumb');
         if (thumb) thumb.src = processed.dataUrl;
 
-        // Try storage upload or use processed data URL
-        const finalUrl = await resolveProductImageUrl(file, processed.dataUrl);
-        const editImgInput = document.getElementById('edit-prod-image');
+        // Step 2: Show explicit loading indicator
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#e6f7f5';
+            statusEl.style.color = '#0f766e';
+            statusEl.style.border = '1px solid #99f6e4';
+            statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Uploading to Cloudflare R2 and syncing product...';
+        }
+
+        const toast = showAdminToast('Uploading image to Cloudflare R2...', 'loading');
+
+        // Step 3: Atomic upload & sync to Supabase table
+        const targetEntity = productId ? { table: 'products', recordId: productId, column: 'image_url' } : null;
+
+        const uploadResult = await uploadImageToCloudflareR2({
+            dataUrl: processed.dataUrl,
+            folder: 'products',
+            targetEntity,
+            statusCallback: (msg) => {
+                if (statusEl) statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> ${escapeHtml(msg)}`;
+            }
+        });
+
+        const finalUrl = uploadResult.url || uploadResult.publicUrl;
         if (editImgInput) editImgInput.value = finalUrl;
+        if (thumb) thumb.src = finalUrl;
+
+        // Step 4: Refresh local state and table view cleanly
+        if (uploadResult.synced && productId) {
+            const p = liveProducts.find(item => item.id === productId);
+            if (p) p.image_url = finalUrl;
+            renderInventoryTable();
+            renderLiveShop('all');
+        }
+
+        if (statusEl) {
+            statusEl.style.background = '#dcfce7';
+            statusEl.style.color = '#15803d';
+            statusEl.style.border = '1px solid #86efac';
+            statusEl.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i> Stored in Cloudflare R2' + (uploadResult.synced ? ' & synced to database' : '') + '!';
+            setTimeout(() => { if (statusEl) statusEl.style.display = 'none'; }, 4000);
+        }
+
+        toast.update('Product image updated and synced to Cloudflare R2!', 'success', 3500);
     } catch (err) {
-        alert('Could not process image: ' + err.message);
+        console.error('[IMAGE/UPLOAD_ERROR]', err);
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.background = '#fee2e2';
+            statusEl.style.color = '#b91c1c';
+            statusEl.style.border = '1px solid #fca5a5';
+            statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Upload failed: ${escapeHtml(err.message)}`;
+        }
+        showAdminToast('Could not upload image: ' + err.message, 'error', 6000);
+    } finally {
+        event.target.value = '';
     }
 }
 
@@ -863,11 +1108,14 @@ function openEditProductModal(id) {
     document.getElementById('edit-prod-badge').value = product.badge || '';
 
     // Set current product image
-    const currentImg = product.image_url || 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80';
+    const currentImg = product.image_url || FALLBACK_PRODUCT_IMAGE_SVG;
     const editImgInput = document.getElementById('edit-prod-image');
     const editThumb = document.getElementById('edit-prod-thumb');
     if (editImgInput) editImgInput.value = product.image_url || '';
     if (editThumb) editThumb.src = currentImg;
+
+    const statusEl = document.getElementById('edit-prod-upload-status');
+    if (statusEl) statusEl.style.display = 'none';
 
     document.getElementById('edit-product-modal').classList.add('show');
 }
@@ -884,26 +1132,44 @@ async function saveProductPriceChanges() {
     const newStock = parseInt(document.getElementById('edit-prod-stock').value) || 0;
     const newBadge = document.getElementById('edit-prod-badge').value.trim() || 'Popular';
     const editImgInput = document.getElementById('edit-prod-image');
-    const newImage = editImgInput ? editImgInput.value.trim() : '';
+    let newImage = editImgInput ? editImgInput.value.trim() : '';
 
     if (isNaN(newPrice) || newPrice < 0) {
-        alert('Please enter a valid price.');
+        showAdminToast('Please enter a valid price.', 'warning');
         return;
     }
 
-    const updatePayload = {
-        price: newPrice,
-        mrp: isNaN(newMrp) ? newPrice : newMrp,
-        stock: newStock,
-        stock_quantity: newStock,
-        badge: newBadge,
-        updated_at: new Date().toISOString()
-    };
-    if (newImage) {
-        updatePayload.image_url = newImage;
+    const saveBtn = document.getElementById('saveProductPriceChangesBtn');
+    const originalBtnHtml = saveBtn ? saveBtn.innerHTML : '';
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Saving...';
     }
 
     try {
+        // If an unsynced base64 dataUrl was manually entered/retained in the image field, upload to R2 first
+        if (newImage.startsWith('data:image/')) {
+            const uploadResult = await uploadImageToCloudflareR2({
+                dataUrl: newImage,
+                folder: 'products',
+                targetEntity: { table: 'products', recordId: id, column: 'image_url' }
+            });
+            newImage = uploadResult.url || uploadResult.publicUrl;
+            if (editImgInput) editImgInput.value = newImage;
+        }
+
+        const updatePayload = {
+            price: newPrice,
+            mrp: isNaN(newMrp) ? newPrice : newMrp,
+            stock: newStock,
+            stock_quantity: newStock,
+            badge: newBadge,
+            updated_at: new Date().toISOString()
+        };
+        if (newImage) {
+            updatePayload.image_url = newImage;
+        }
+
         const { error } = await supabaseClient
             .from('products')
             .update(updatePayload)
@@ -925,9 +1191,15 @@ async function saveProductPriceChanges() {
         closeEditProductModal();
         renderInventoryTable();
         renderLiveShop('all');
-        alert('✅ Product price, inventory, and image updated! Customers will immediately see this new price.');
+        showAdminToast('✅ Product price, inventory, and image updated! Customers will immediately see this new price.', 'success');
     } catch (err) {
-        alert('Could not update product: ' + err.message);
+        console.error('[PRODUCT/UPDATE_ERROR]', err);
+        showAdminToast('Could not update product: ' + err.message, 'error', 6000);
+    } finally {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = originalBtnHtml;
+        }
     }
 }
 
@@ -948,36 +1220,46 @@ async function handleInventorySubmit(event) {
     const inputUrl = urlInput ? urlInput.value.trim() : '';
     const description = document.getElementById('prod-desc').value.trim();
 
-    // Determine final image URL
-    let finalImageUrl = 'https://images.unsplash.com/photo-1589924691995-400dc9ecc119?auto=format&fit=crop&w=600&q=80';
-    if (selectedProductImageDataUrl) {
-        finalImageUrl = await resolveProductImageUrl(selectedProductImageFile, selectedProductImageDataUrl);
-    } else if (inputUrl) {
-        finalImageUrl = inputUrl;
+    const submitBtn = event.target.querySelector('button[type="submit"]');
+    const originalSubmitHtml = submitBtn ? submitBtn.innerHTML : '';
+
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Uploading to Cloudflare R2 & publishing...';
     }
 
-    // Auto-generate clean slug
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Date.now().toString().slice(-4);
-
-    const payload = {
-        name,
-        sku,
-        slug,
-        category,
-        pet_category: petCategory,
-        pet_type: petCategory,
-        price,
-        mrp,
-        stock,
-        stock_quantity: stock,
-        badge,
-        brand,
-        image_url: finalImageUrl,
-        description,
-        is_active: true
-    };
-
     try {
+        // Determine final image URL
+        let finalImageUrl = '';
+        if (selectedProductImageDataUrl) {
+            finalImageUrl = await resolveProductImageUrl(selectedProductImageFile, selectedProductImageDataUrl);
+        } else if (inputUrl) {
+            finalImageUrl = inputUrl;
+        } else {
+            finalImageUrl = FALLBACK_PRODUCT_IMAGE_SVG;
+        }
+
+        // Auto-generate clean slug
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Date.now().toString().slice(-4);
+
+        const payload = {
+            name,
+            sku,
+            slug,
+            category,
+            pet_category: petCategory,
+            pet_type: petCategory,
+            price,
+            mrp,
+            stock,
+            stock_quantity: stock,
+            badge,
+            brand,
+            image_url: finalImageUrl,
+            description,
+            is_active: true
+        };
+
         const { data, error } = await supabaseClient
             .from('products')
             .insert([payload])
@@ -988,9 +1270,15 @@ async function handleInventorySubmit(event) {
         document.getElementById('inventory-form').reset();
         clearSelectedImage();
         await loadProducts();
-        alert('✅ Product successfully added and published to the live customer shop!');
+        showAdminToast('✅ Product successfully added and published to the live customer shop!', 'success');
     } catch (err) {
-        alert('Could not add product: ' + err.message);
+        console.error('[INVENTORY/SUBMIT_ERROR]', err);
+        showAdminToast('Could not add product: ' + err.message, 'error', 6000);
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalSubmitHtml;
+        }
     }
 }
 
