@@ -43,6 +43,7 @@
             <li><a href="#" data-admin-tab="inventory-tab"><i class="fa-solid fa-boxes-stacked"></i> Products & Stock</a></li>
             <li><a href="#" data-admin-tab="services-tab"><i class="fa-solid fa-hand-holding-medical"></i> Service Pricing</a></li>
             <li><a href="#" data-admin-tab="orders-tab"><i class="fa-solid fa-bag-shopping"></i> Customer Orders</a></li>
+            <li><a href="#" data-admin-tab="delivery-tab"><i class="fa-solid fa-truck-fast"></i> Delivery & KM Pricing</a></li>
             <li><a href="#" data-admin-tab="shop-tab"><i class="fa-solid fa-store"></i> Live Shop Preview</a></li>
             <li style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;"><a href="index.html"><i class="fa-solid fa-house"></i> View Website</a></li>
         </ul>
@@ -450,6 +451,122 @@
             </div>
             <div class="shop-grid" id="live-shop-grid">
                 <!-- Dynamically rendered products -->
+            </div>
+        </section>
+
+        <!-- TAB 7: DELIVERY & DISTANCE PRICING -->
+        <section id="delivery-tab" class="tab-section">
+            <div class="section-header">
+                <h2>Delivery & Distance-Based Pricing Settings</h2>
+                <p>Configure per-kilometer delivery charges, base store GPS coordinates, minimum delivery fee, and free delivery thresholds.</p>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; margin-top: 16px;">
+                <!-- Card 1: Configuration Form -->
+                <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                    <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--navy); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-sliders" style="color: var(--primary);"></i> Pricing & Distance Rules
+                    </h3>
+
+                    <form id="delivery-config-form">
+                        <div style="margin-bottom: 14px;">
+                            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                                Delivery Rate Per Kilometer (₹ / km) <span style="color: var(--danger);">*</span>
+                            </label>
+                            <input type="number" id="cfgRatePerKm" min="1" max="500" step="1" required class="modal-input" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                            <small style="color: var(--text-muted); font-size: 0.75rem;">Customer distance is multiplied by this rate (e.g. 10 km × ₹15 = ₹150).</small>
+                        </div>
+
+                        <div style="margin-bottom: 14px;">
+                            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                                Base / Minimum Delivery Fee (₹) <span style="color: var(--danger);">*</span>
+                            </label>
+                            <input type="number" id="cfgBaseFee" min="0" max="1000" step="1" required class="modal-input" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                            <small style="color: var(--text-muted); font-size: 0.75rem;">Minimum fee charged even for short trips or before GPS detection.</small>
+                        </div>
+
+                        <div style="margin-bottom: 14px;">
+                            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                                Free Delivery Order Threshold (₹)
+                            </label>
+                            <input type="number" id="cfgFreeThreshold" min="0" max="50000" step="10" class="modal-input" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                            <small style="color: var(--text-muted); font-size: 0.75rem;">Orders with items subtotal equal to or exceeding this get 100% Free Delivery (set 0 to disable).</small>
+                        </div>
+
+                        <div style="margin-bottom: 14px;">
+                            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                                Store / Clinic Name
+                            </label>
+                            <input type="text" id="cfgStoreName" class="modal-input" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                        </div>
+
+                        <div style="margin-bottom: 14px;">
+                            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                                AlphaTails Store GPS Coordinates
+                            </label>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                <div>
+                                    <label style="font-size: 0.75rem; color: var(--text-muted); display: block;">Latitude</label>
+                                    <input type="number" id="cfgStoreLat" step="0.000001" class="modal-input" style="width: 100%; padding: 8px 10px; font-size: 0.88rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                                </div>
+                                <div>
+                                    <label style="font-size: 0.75rem; color: var(--text-muted); display: block;">Longitude</label>
+                                    <input type="number" id="cfgStoreLon" step="0.000001" class="modal-input" style="width: 100%; padding: 8px 10px; font-size: 0.88rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                                </div>
+                            </div>
+                            <button type="button" id="adminUseCurrentLocationBtn" style="margin-top: 8px; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 6px 12px; border-radius: 8px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-location-crosshairs"></i> Detect & Use My Device Current GPS
+                            </button>
+                        </div>
+
+                        <div style="margin-bottom: 18px;">
+                            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: var(--navy); margin-bottom: 4px;">
+                                Maximum Delivery Radius (km)
+                            </label>
+                            <input type="number" id="cfgMaxRadiusKm" min="1" max="500" step="1" class="modal-input" style="width: 100%; padding: 10px 12px; font-size: 0.95rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                        </div>
+
+                        <button type="submit" id="saveDeliverySettingsBtn" style="width: 100%; background: var(--primary); color: #ffffff; padding: 12px 18px; border-radius: 10px; border: none; font-size: 0.95rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25); transition: background 0.2s;">
+                            <i class="fa-solid fa-floppy-disk"></i> Save Delivery Pricing
+                        </button>
+                        <div id="deliverySettingsNotice" style="margin-top: 10px; text-align: center; font-size: 0.82rem; font-weight: 700;"></div>
+                    </form>
+                </div>
+
+                <!-- Card 2: Interactive Delivery Fee Simulator & Tester -->
+                <div class="stat-card" style="padding: 24px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff;">
+                    <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--navy); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-calculator" style="color: var(--primary);"></i> Live Pricing Simulator
+                    </h3>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 16px;">Test how your distance pricing rules apply to customer orders in real-time:</p>
+
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 16px;">
+                        <div style="margin-bottom: 12px;">
+                            <label style="font-size: 0.8rem; font-weight: 700; color: var(--navy); display: block; margin-bottom: 4px;">Simulate Customer Distance (km):</label>
+                            <input type="number" id="simDistance" value="6.5" min="0.1" max="100" step="0.5" class="modal-input" style="width: 100%; padding: 8px 10px; font-size: 0.9rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                        </div>
+                        <div style="margin-bottom: 12px;">
+                            <label style="font-size: 0.8rem; font-weight: 700; color: var(--navy); display: block; margin-bottom: 4px;">Simulate Items Subtotal (₹):</label>
+                            <input type="number" id="simSubtotal" value="650" min="50" max="10000" step="50" class="modal-input" style="width: 100%; padding: 8px 10px; font-size: 0.9rem; border: 1.5px solid var(--border); border-radius: 8px;">
+                        </div>
+                    </div>
+
+                    <div style="background: #f0fdfa; border: 1.5px solid #99f6e4; border-radius: 12px; padding: 16px;">
+                        <h4 style="font-size: 0.85rem; font-weight: 800; color: #0f766e; margin-bottom: 10px; text-transform: uppercase;">Simulation Outcome</h4>
+                        <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 6px; color: #475569;">
+                            <span>Calculated Fee:</span>
+                            <strong id="simResultFee" style="color: #023047;">₹98</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 6px; color: #475569;">
+                            <span>Delivery Status:</span>
+                            <span id="simResultStatus" style="font-weight: 700; color: #0f766e;">Standard Distance Charge</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 1.05rem; font-weight: 800; color: #023047; border-top: 1px dashed #99f6e4; padding-top: 8px; margin-top: 6px;">
+                            <span>Customer Total Payable:</span>
+                            <span id="simResultTotal" style="color: #0f766e;">₹748</span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 

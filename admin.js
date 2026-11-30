@@ -53,7 +53,8 @@ async function initAdminPortal() {
         loadProducts(),
         loadServices(),
         loadOrders(),
-        loadSlotManagementData()
+        loadSlotManagementData(),
+        loadDeliverySettings()
     ]);
 }
 
@@ -279,6 +280,23 @@ function attachAdminEventListeners() {
 
     const closeEditServiceBtn = document.getElementById('closeEditServiceModalBtn');
     if (closeEditServiceBtn) closeEditServiceBtn.addEventListener('click', closeEditServiceModal);
+
+    // 14. Delivery & Distance Pricing Settings
+    const deliveryForm = document.getElementById('delivery-config-form');
+    if (deliveryForm) deliveryForm.addEventListener('submit', handleDeliverySettingsSubmit);
+
+    const useCurrLocBtn = document.getElementById('adminUseCurrentLocationBtn');
+    if (useCurrLocBtn) useCurrLocBtn.addEventListener('click', adminUseCurrentLocation);
+
+    const simDistance = document.getElementById('simDistance');
+    const simSubtotal = document.getElementById('simSubtotal');
+    if (simDistance) simDistance.addEventListener('input', updateDeliverySimulation);
+    if (simSubtotal) simSubtotal.addEventListener('input', updateDeliverySimulation);
+
+    ['cfgRatePerKm', 'cfgBaseFee', 'cfgFreeThreshold'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', updateDeliverySimulation);
+    });
 }
 
 // ==============================================================================
@@ -1173,9 +1191,9 @@ function renderOrdersTable() {
             <td><code>${safeOrderRef}</code></td>
             <td><strong>${safeCustomerName}</strong></td>
             <td>${safePhone}</td>
-            <td>${safeAddress}</td>
+            <td>${safeAddress}${o.delivery_distance_km ? `<br><small style="color:var(--primary-dark); font-weight:700;"><i class="fa-solid fa-location-dot"></i> ${o.delivery_distance_km} km (Del: ₹${o.delivery_fee || 0})</small>` : ''}</td>
             <td><small>${safeItemsDesc}</small></td>
-            <td><strong>₹${safeTotal}</strong></td>
+            <td><strong>₹${safeTotal}</strong>${o.delivery_fee ? `<br><small style="color:var(--text-muted); font-size:0.7rem;">Items: ₹${Number(o.items_subtotal || (o.total_amount - o.delivery_fee)).toFixed(0)} + Del: ₹${Number(o.delivery_fee).toFixed(0)}</small>` : ''}</td>
             <td><span class="badge ${o.payment_status === 'Paid' ? 'confirmed' : 'pending'}">${safePayment}</span></td>
             <td><span class="badge ${badgeClass}">${safeStatus}</span></td>
             <td>
@@ -1900,5 +1918,195 @@ async function quickBlockSlot(dateStr, slotTime) {
         renderDaySlotInspector(dateStr);
     } catch (err) {
         alert('Could not block slot: ' + err.message);
+    }
+}
+
+// ==============================================================================
+// 10. DELIVERY & DISTANCE-BASED PRICING SETTINGS
+// ==============================================================================
+const DEFAULT_DELIVERY_SETTINGS = {
+    ratePerKm: 15,          // ₹15 per km
+    baseFee: 40,            // ₹40 minimum delivery charge
+    freeThreshold: 999,     // Free delivery on orders >= ₹999
+    storeLat: 13.6288,      // AlphaTails Pet Clinic, Tirupati
+    storeLon: 79.4192,
+    storeName: "AlphaTails Clinic, Tirupati",
+    maxRadiusKm: 50
+};
+
+let activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS };
+
+async function loadDeliverySettings() {
+    try {
+        const saved = localStorage.getItem('alphatails_delivery_settings');
+        if (saved) {
+            activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS, ...JSON.parse(saved) };
+        } else {
+            activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS };
+        }
+
+        // Try reading from Supabase clinic_settings if available
+        if (typeof supabaseClient !== 'undefined') {
+            try {
+                const { data } = await supabaseClient
+                    .from('clinic_settings')
+                    .select('*')
+                    .eq('setting_key', 'delivery_config')
+                    .maybeSingle();
+
+                if (data && data.setting_value) {
+                    activeDeliverySettings = { ...DEFAULT_DELIVERY_SETTINGS, ...data.setting_value };
+                    localStorage.setItem('alphatails_delivery_settings', JSON.stringify(activeDeliverySettings));
+                }
+            } catch (e) {
+                // Ignore missing table
+            }
+        }
+    } catch (err) {
+        console.warn('Error loading delivery settings:', err);
+    }
+
+    populateDeliverySettingsForm();
+    updateDeliverySimulation();
+}
+
+function populateDeliverySettingsForm() {
+    const s = activeDeliverySettings;
+    const rateEl = document.getElementById('cfgRatePerKm');
+    const baseEl = document.getElementById('cfgBaseFee');
+    const freeEl = document.getElementById('cfgFreeThreshold');
+    const storeNameEl = document.getElementById('cfgStoreName');
+    const latEl = document.getElementById('cfgStoreLat');
+    const lonEl = document.getElementById('cfgStoreLon');
+    const maxRadiusEl = document.getElementById('cfgMaxRadiusKm');
+
+    if (rateEl) rateEl.value = s.ratePerKm;
+    if (baseEl) baseEl.value = s.baseFee;
+    if (freeEl) freeEl.value = s.freeThreshold;
+    if (storeNameEl) storeNameEl.value = s.storeName || "AlphaTails Clinic, Tirupati";
+    if (latEl) latEl.value = s.storeLat;
+    if (lonEl) lonEl.value = s.storeLon;
+    if (maxRadiusEl) maxRadiusEl.value = s.maxRadiusKm || 50;
+}
+
+async function handleDeliverySettingsSubmit(e) {
+    e.preventDefault();
+
+    const ratePerKm = parseFloat(document.getElementById('cfgRatePerKm')?.value) || 15;
+    const baseFee = parseFloat(document.getElementById('cfgBaseFee')?.value) || 40;
+    const freeThreshold = parseFloat(document.getElementById('cfgFreeThreshold')?.value) || 0;
+    const storeName = document.getElementById('cfgStoreName')?.value.trim() || "AlphaTails Clinic, Tirupati";
+    const storeLat = parseFloat(document.getElementById('cfgStoreLat')?.value) || 13.6288;
+    const storeLon = parseFloat(document.getElementById('cfgStoreLon')?.value) || 79.4192;
+    const maxRadiusKm = parseFloat(document.getElementById('cfgMaxRadiusKm')?.value) || 50;
+
+    activeDeliverySettings = {
+        ratePerKm,
+        baseFee,
+        freeThreshold,
+        storeName,
+        storeLat,
+        storeLon,
+        maxRadiusKm,
+        updatedAt: new Date().toISOString()
+    };
+
+    localStorage.setItem('alphatails_delivery_settings', JSON.stringify(activeDeliverySettings));
+
+    // Also attempt saving to Supabase clinic_settings
+    if (typeof supabaseClient !== 'undefined') {
+        try {
+            await supabaseClient
+                .from('clinic_settings')
+                .upsert({
+                    setting_key: 'delivery_config',
+                    setting_value: activeDeliverySettings,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'setting_key' });
+        } catch (e) {
+            console.warn('Supabase clinic_settings sync notice:', e);
+        }
+    }
+
+    const noticeEl = document.getElementById('deliverySettingsNotice');
+    if (noticeEl) {
+        noticeEl.innerHTML = `<span style="color: var(--primary-dark);"><i class="fa-solid fa-circle-check"></i> Delivery Pricing Saved! Rate: ₹${ratePerKm}/km, Min Fee: ₹${baseFee}</span>`;
+        setTimeout(() => {
+            if (noticeEl) noticeEl.innerHTML = '';
+        }, 4000);
+    }
+
+    updateDeliverySimulation();
+}
+
+function adminUseCurrentLocation() {
+    if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser.");
+        return;
+    }
+
+    const btn = document.getElementById('adminUseCurrentLocationBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Getting GPS...`;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            const lat = Math.round(pos.coords.latitude * 1000000) / 1000000;
+            const lon = Math.round(pos.coords.longitude * 1000000) / 1000000;
+
+            const latEl = document.getElementById('cfgStoreLat');
+            const lonEl = document.getElementById('cfgStoreLon');
+            if (latEl) latEl.value = lat;
+            if (lonEl) lonEl.value = lon;
+
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-check"></i> Updated to Device GPS (${lat}, ${lon})`;
+            }
+        },
+        err => {
+            alert("Could not access device GPS: " + err.message);
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect & Use My Device Current GPS`;
+            }
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+}
+
+function updateDeliverySimulation() {
+    const rate = parseFloat(document.getElementById('cfgRatePerKm')?.value) || activeDeliverySettings.ratePerKm || 15;
+    const baseFee = parseFloat(document.getElementById('cfgBaseFee')?.value) || activeDeliverySettings.baseFee || 40;
+    const freeThreshold = parseFloat(document.getElementById('cfgFreeThreshold')?.value) || activeDeliverySettings.freeThreshold || 0;
+
+    const simKm = parseFloat(document.getElementById('simDistance')?.value) || 0;
+    const simSubtotal = parseFloat(document.getElementById('simSubtotal')?.value) || 0;
+
+    const feeEl = document.getElementById('simResultFee');
+    const statusEl = document.getElementById('simResultStatus');
+    const totalEl = document.getElementById('simResultTotal');
+
+    if (!feeEl || !statusEl || !totalEl) return;
+
+    if (freeThreshold > 0 && simSubtotal >= freeThreshold) {
+        feeEl.textContent = '₹0';
+        statusEl.textContent = `FREE Delivery (Order >= ₹${freeThreshold})`;
+        statusEl.style.color = '#15803d';
+        totalEl.textContent = `₹${simSubtotal.toLocaleString('en-IN')}`;
+    } else {
+        const calculated = Math.round(simKm * rate);
+        const finalFee = Math.max(baseFee, calculated);
+        feeEl.textContent = `₹${finalFee}`;
+        if (calculated < baseFee) {
+            statusEl.textContent = `Base Minimum Fee Applied (₹${baseFee})`;
+            statusEl.style.color = '#d97706';
+        } else {
+            statusEl.textContent = `${simKm} km × ₹${rate}/km`;
+            statusEl.style.color = '#0f766e';
+        }
+        totalEl.textContent = `₹${(simSubtotal + finalFee).toLocaleString('en-IN')}`;
     }
 }

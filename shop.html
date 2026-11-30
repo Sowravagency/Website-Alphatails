@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shop Pet Accessories | AlphaTails</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="shop-style.css">
@@ -169,36 +171,136 @@
     </div>
   </footer>
 
-    <!-- ORDER CHECKOUT MODAL -->
+  <!-- ========================================================
+       SLIDE-OVER SHOPPING CART DRAWER
+       ======================================================== -->
+  <div id="cartDrawerBackdrop" class="cart-drawer-backdrop"></div>
+  <aside id="cartDrawer" class="cart-drawer" aria-label="Shopping Cart Drawer">
+    <div class="cart-drawer-header">
+      <div class="cart-drawer-title-wrap">
+        <div class="cart-drawer-icon">🛍️</div>
+        <div>
+          <h3 class="cart-drawer-title">AlphaTails Cart</h3>
+          <p class="cart-drawer-subtitle">Express Distance-Based Pet Delivery</p>
+        </div>
+      </div>
+      <button id="closeCartDrawerBtn" class="cart-drawer-close" type="button" aria-label="Close Cart">&times;</button>
+    </div>
+
+    <!-- Scrollable Items List -->
+    <div id="cartItemsList" class="cart-drawer-body">
+      <!-- Items dynamically populated via shop.js -->
+    </div>
+
+    <!-- Location & Distance Calculation Section -->
+    <div class="p-4 bg-teal-50/60 border-t border-teal-100">
+      <div class="cart-delivery-card">
+        <div class="delivery-card-header">
+          <span class="delivery-card-title">
+            <i class="fa-solid fa-location-dot"></i> Delivery Distance & Fee
+          </span>
+          <button id="detectLocationBtn" class="detect-loc-btn" type="button" title="Allow GPS location to compute distance from clinic">
+            <i class="fa-solid fa-crosshairs"></i> Detect Location
+          </button>
+        </div>
+        <div id="locationStatusText" class="location-status-box">
+          Detect your GPS location to calculate exact distance and delivery fee from AlphaTails Clinic.
+        </div>
+        <div id="manualDistanceBox" class="mt-2 text-xs flex items-center gap-2" style="display: none;">
+          <input type="number" id="manualDistanceInput" min="0.1" max="200" step="0.1" placeholder="Enter km (e.g. 5.5)" class="w-32 px-2 py-1 text-xs border border-teal-300 rounded-md bg-white">
+          <button type="button" id="applyManualDistanceBtn" class="px-2.5 py-1 bg-teal-700 text-white rounded-md text-xs font-bold">Apply KM</button>
+        </div>
+        <a href="#" id="toggleManualDistanceLink" class="loc-manual-link">Or enter distance manually</a>
+      </div>
+    </div>
+
+    <!-- Footer Bill Breakdown & Checkout Button -->
+    <div class="cart-drawer-footer">
+      <div class="cart-bill-row">
+        <span>Items Subtotal:</span>
+        <strong id="cartItemsSubtotal">₹0</strong>
+      </div>
+      <div class="cart-bill-row">
+        <span id="cartDistanceRateInfo">Delivery (Distance Calc):</span>
+        <span id="cartDeliveryFee">₹0</span>
+      </div>
+      <div class="cart-bill-row total-row">
+        <span>Grand Total Payable:</span>
+        <strong id="cartGrandTotal">₹0</strong>
+      </div>
+      <button id="proceedToCheckoutBtn" class="cart-checkout-btn" type="button">
+        Proceed to Instant Checkout <i class="fa-solid fa-arrow-right"></i>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ========================================================
+       ORDER CHECKOUT MODAL
+       ======================================================== -->
   <div id="orderModal" class="modal-overlay">
     <div class="modal-box">
       <div class="modal-head">
-        <h2>Place Order</h2>
-        <button class="close-btn" id="closeOrderModalBtn">&times;</button>
+        <h2>Order Confirmation</h2>
+        <button class="close-btn" id="closeOrderModalBtn" type="button">&times;</button>
       </div>
-      <p id="modalProductInfo" class="modal-product-info"></p>
+
+      <!-- Items & Distance Summary Inside Modal -->
+      <div id="modalOrderSummaryBox" class="modal-product-info">
+        <div id="modalProductInfo">Order Summary</div>
+        <div class="text-xs text-teal-800 font-medium mt-1 flex justify-between">
+          <span id="modalDistanceTag">📍 Distance: 0 km</span>
+          <span id="modalDeliveryTag">Delivery: ₹0</span>
+        </div>
+      </div>
+
       <form id="orderForm">
         <div class="form-group">
-          <label>Your Name</label>
-          <input type="text" id="cName" required />
+          <label for="cName">Your Name</label>
+          <input type="text" id="cName" placeholder="Full Name" required />
         </div>
         <div class="form-group">
-          <label>Phone Number</label>
+          <label for="cPhone">Phone Number</label>
           <input type="tel" id="cPhone" placeholder="+91 98765 43210" required />
         </div>
         <div class="form-group">
-          <label>Quantity</label>
-          <input type="number" id="cQty" value="1" min="1" required />
+          <label for="cAddress">Complete Delivery Address</label>
+          <textarea id="cAddress" rows="2" placeholder="House/Flat No, Landmark, Street name..." required></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3 form-group">
+          <div>
+            <label for="cCity">City</label>
+            <input type="text" id="cCity" value="Tirupati" required />
+          </div>
+          <div>
+            <label for="cPincode">Pincode</label>
+            <input type="text" id="cPincode" placeholder="517501" />
+          </div>
         </div>
         <div class="form-group">
-          <label>Delivery Address</label>
-          <textarea id="cAddress" rows="2" placeholder="House no, street, landmark, city..." required></textarea>
+          <label for="orderPaymentMethod">Payment Option</label>
+          <select id="orderPaymentMethod" class="w-full p-2 border border-slate-200 rounded-lg text-sm font-semibold">
+            <option value="COD">Cash on Delivery (COD)</option>
+            <option value="UPI">UPI / Online on Delivery</option>
+          </select>
         </div>
-        <div class="order-total">Total: <strong id="cTotal">₹0</strong></div>
-        <button type="submit" id="placeOrderBtn" class="buy-btn full-btn">Confirm Order</button>
+
+        <div class="order-total flex justify-between items-center py-2 border-t border-slate-100">
+          <span>Final Total Payable:</span>
+          <strong id="cTotal" class="text-lg text-teal-900 font-extrabold">₹0</strong>
+        </div>
+
+        <button type="submit" id="placeOrderBtn" class="buy-btn full-btn">
+          Confirm & Place Pet Order
+        </button>
         <div id="orderStatusMsg"></div>
       </form>
     </div>
+  </div>
+
+  <!-- Toast Notification Banner -->
+  <div id="shopToastBanner" class="shop-toast-banner" role="alert" aria-live="polite">
+    <span class="shop-toast-icon">🐾</span>
+    <p id="shopToastText" class="shop-toast-text"></p>
   </div>
 
   <!-- Supabase Connection -->

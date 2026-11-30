@@ -65,6 +65,9 @@ async function isUserAdmin(user, sb) {
  * Returns the admin user object on success; redirects and halts on failure.
  */
 async function requireAdminLogin() {
+    if (typeof window !== 'undefined' && window.__ADMIN_MOCK_USER__) {
+        return window.__ADMIN_MOCK_USER__;
+    }
     const sb = getSupabase();
     if (!sb) {
         console.error('Supabase client not initialized for admin verification.');

@@ -741,8 +741,6 @@ body {
   .hero-search {
     width: 100%;
   }
-}
-  }
   .footer-bottom {
     flex-direction: column;
     gap: 8px;
@@ -843,4 +841,463 @@ body {
   font-size: 0.9rem;
   font-weight: 600;
   text-align: center;
+}
+
+/* ========================================================
+   SLIDE-OVER SHOPPING CART DRAWER & LOCATION PRICING
+   ======================================================== */
+.cart-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 48, 71, 0.5);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  z-index: 2500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+.cart-drawer-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cart-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  z-index: 2600;
+  display: flex;
+  flex-direction: column;
+  box-shadow: -8px 0 32px rgba(2, 48, 71, 0.18);
+  transform: translateX(100%);
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cart-drawer.open {
+  transform: translateX(0);
+}
+
+.cart-drawer-header {
+  padding: 18px 20px;
+  background: #ffffff;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cart-drawer-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cart-drawer-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--brand-light);
+  color: var(--brand-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+
+.cart-drawer-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #023047;
+  line-height: 1.2;
+}
+
+.cart-drawer-subtitle {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--brand-primary);
+}
+
+.cart-drawer-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.cart-drawer-close:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.cart-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Empty Cart State */
+.cart-empty-state {
+  margin: auto;
+  text-align: center;
+  padding: 30px 10px;
+}
+
+.cart-empty-icon {
+  font-size: 3rem;
+  margin-bottom: 12px;
+  opacity: 0.8;
+}
+
+.cart-empty-state h3 {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #023047;
+  margin-bottom: 4px;
+}
+
+.cart-empty-state p {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin-bottom: 16px;
+}
+
+.cart-browse-btn {
+  background: var(--brand-primary);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+}
+
+/* Cart Item Row */
+.cart-item-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  transition: border-color 0.2s;
+}
+
+.cart-item-card:hover {
+  border-color: #cbd5e1;
+}
+
+.cart-item-img {
+  width: 60px;
+  height: 60px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #ffffff;
+  border: 1px solid #f1f5f9;
+  flex-shrink: 0;
+}
+
+.cart-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.cart-item-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #023047;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 3px;
+}
+
+.cart-item-unit-price {
+  font-size: 0.78rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.cart-item-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.cart-item-total {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #023047;
+}
+
+.cart-qty-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 2px 4px;
+}
+
+.qty-control-btn {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: #023047;
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+
+.qty-control-btn:hover {
+  background: #f1f5f9;
+}
+
+.cart-qty-value {
+  font-size: 0.8rem;
+  font-weight: 800;
+  min-width: 18px;
+  text-align: center;
+  color: #023047;
+}
+
+.cart-item-remove-btn {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 2px 4px;
+  transition: color 0.15s;
+}
+
+.cart-item-remove-btn:hover {
+  color: #ef4444;
+}
+
+/* Location & Delivery Section in Drawer */
+.cart-delivery-card {
+  background: #f0fdfa;
+  border: 1.5px dashed #99f6e4;
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 4px;
+}
+
+.delivery-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.delivery-card-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #0f766e;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.detect-loc-btn {
+  background: #0f766e;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.2s;
+}
+
+.detect-loc-btn:hover {
+  background: #115e59;
+}
+
+.detect-loc-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.location-status-box {
+  font-size: 0.78rem;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.loc-badge-success {
+  color: #0f766e;
+  font-weight: 700;
+}
+
+.loc-badge-warning {
+  color: #d97706;
+  font-weight: 600;
+}
+
+.loc-manual-link {
+  font-size: 0.72rem;
+  color: #0f766e;
+  text-decoration: underline;
+  cursor: pointer;
+  margin-top: 4px;
+  display: inline-block;
+}
+
+/* Cart Drawer Footer & Bill Breakdown */
+.cart-drawer-footer {
+  padding: 16px 20px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.03);
+}
+
+.cart-bill-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: #64748b;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.cart-bill-row.total-row {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #023047;
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 10px;
+  margin-top: 8px;
+  margin-bottom: 14px;
+}
+
+.cart-free-tag {
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.cart-checkout-btn {
+  width: 100%;
+  padding: 13px;
+  background: #0f766e;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25);
+  transition: all 0.2s;
+}
+
+.cart-checkout-btn:hover {
+  background: #115e59;
+  transform: translateY(-1px);
+}
+
+/* Product Card In-Cart Quantity Indicator */
+.product-in-cart-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #0f766e;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  padding: 3px 8px;
+  border-radius: 8px;
+  margin-top: 4px;
+}
+
+.btn-added-state {
+  background-color: #047857 !important;
+}
+
+/* Toast Banner */
+.shop-toast-banner {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 3000;
+  background: #023047;
+  color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(2, 48, 71, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 380px;
+  transform: translateY(100px);
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid #0f766e;
+}
+
+.shop-toast-banner.show {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.shop-toast-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0f766e;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+.shop-toast-text {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
 }

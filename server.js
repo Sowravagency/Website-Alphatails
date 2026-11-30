@@ -64,9 +64,9 @@ app.use(helmet({
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
 }));
 
-// Additional Permissions-Policy header
+// Additional Permissions-Policy header (allow geolocation=(self) for distance-based delivery calculation)
 app.use((req, res, next) => {
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), browsing-topics=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), browsing-topics=()');
     next();
 });
 
