@@ -20,6 +20,21 @@
     <style>
         html { scroll-behavior: smooth; overflow-x: hidden; width: 100%; }
         body { font-family: 'Inter', sans-serif; overflow-x: hidden; width: 100%; }
+        .count-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.25rem;
+            height: 1.25rem;
+            padding: 0 0.3rem;
+            border-radius: 9999px;
+            font-size: 0.65rem;
+            font-weight: 800;
+            line-height: 1;
+            margin-left: 0.35rem;
+        }
+        .tab-active .count-badge { background: rgba(255,255,255,0.3); color: #fff; }
+        .tab-inactive .count-badge { background: #0f766e; color: #fff; }
     </style>
 </head>
 <body class="bg-slate-50 text-[#023047] antialiased min-h-screen flex flex-col justify-between w-full overflow-x-hidden">
@@ -33,13 +48,13 @@
                 </div>
                 <div>
                     <span class="block text-lg font-extrabold tracking-tight text-[#023047] leading-none">ALPHATAILS</span>
-                    <span class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">Pet Care & Accessories</span>
+                    <span class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">Pet Care &amp; Accessories</span>
                 </div>
             </a>
 
             <nav class="hidden md:flex items-center gap-7 text-sm font-semibold text-slate-600">
                 <a href="index.html" class="hover:text-[#0f766e] transition">Home</a>
-                <a href="booking.html" class="hover:text-[#0f766e] transition">Grooming & Boarding</a>
+                <a href="booking.html" class="hover:text-[#0f766e] transition">Grooming &amp; Boarding</a>
                 <a href="consultation.html" class="hover:text-[#0f766e] transition">Consultation</a>
                 <a href="shop.html" class="hover:text-[#0f766e] transition">Shop</a>
                 <a href="profile.html" class="text-[#0f766e] font-bold">My Profile</a>
@@ -79,25 +94,33 @@
 
         <!-- Navigation Tabs -->
         <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-            <button data-profile-tab="bookings" id="tabBtn-bookings" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition">
-                <i class="fa-solid fa-calendar-check mr-1.5"></i> My Bookings
+            <button data-profile-tab="bookings" id="tabBtn-bookings" class="profile-tab tab-active px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition">
+                <i class="fa-solid fa-calendar-check mr-1.5"></i>
+                My Bookings<span id="bookingsCountBadge" class="count-badge hidden"></span>
             </button>
-            <button data-profile-tab="consultations" id="tabBtn-consultations" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
-                <i class="fa-solid fa-user-doctor mr-1.5"></i> Consultations
+            <button data-profile-tab="consultations" id="tabBtn-consultations" class="profile-tab tab-inactive px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
+                <i class="fa-solid fa-user-doctor mr-1.5"></i>
+                Consultations<span id="consultationsCountBadge" class="count-badge hidden"></span>
             </button>
-            <button data-profile-tab="orders" id="tabBtn-orders" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
-                <i class="fa-solid fa-bag-shopping mr-1.5"></i> Shop Orders
+            <button data-profile-tab="orders" id="tabBtn-orders" class="profile-tab tab-inactive px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
+                <i class="fa-solid fa-bag-shopping mr-1.5"></i>
+                Shop Orders<span id="ordersCountBadge" class="count-badge hidden"></span>
             </button>
-            <button data-profile-tab="details" id="tabBtn-details" class="profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
-                <i class="fa-solid fa-user-pen mr-1.5"></i> Edit Profile
+            <button data-profile-tab="details" id="tabBtn-details" class="profile-tab tab-inactive px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition">
+                <i class="fa-solid fa-user-pen mr-1.5"></i>
+                Edit Profile
             </button>
         </div>
 
         <!-- TAB 1: MY BOOKINGS -->
         <section id="tabContent-bookings" class="space-y-4">
-            <h2 class="text-lg font-extrabold text-[#023047]">Grooming, Boarding & Spa Appointments</h2>
+            <h2 class="text-lg font-extrabold text-[#023047]">Grooming, Boarding &amp; Spa Appointments</h2>
             <div id="bookingsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <p class="text-sm text-slate-500">Loading your bookings...</p>
+                <div class="col-span-full flex items-center justify-center py-8">
+                    <div class="flex items-center gap-2 text-slate-400 text-sm">
+                        <i class="fa-solid fa-spinner fa-spin"></i> Loading your bookings...
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -105,7 +128,11 @@
         <section id="tabContent-consultations" class="hidden space-y-4">
             <h2 class="text-lg font-extrabold text-[#023047]">Veterinary Consultations</h2>
             <div id="consultationsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <p class="text-sm text-slate-500">Loading your consultations...</p>
+                <div class="col-span-full flex items-center justify-center py-8">
+                    <div class="flex items-center gap-2 text-slate-400 text-sm">
+                        <i class="fa-solid fa-spinner fa-spin"></i> Loading your consultations...
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -113,14 +140,18 @@
         <section id="tabContent-orders" class="hidden space-y-4">
             <h2 class="text-lg font-extrabold text-[#023047]">Shop Order History</h2>
             <div id="ordersList" class="space-y-4">
-                <p class="text-sm text-slate-500">Loading your orders...</p>
+                <div class="flex items-center justify-center py-8">
+                    <div class="flex items-center gap-2 text-slate-400 text-sm">
+                        <i class="fa-solid fa-spinner fa-spin"></i> Loading your orders...
+                    </div>
+                </div>
             </div>
         </section>
 
         <!-- TAB 4: EDIT PROFILE DETAILS -->
         <section id="tabContent-details" class="hidden">
             <div class="bg-white rounded-3xl p-6 sm:p-8 border border-[#ccfbf1] shadow-sm max-w-2xl">
-                <h2 class="text-lg font-extrabold text-[#023047] mb-1">Personal & Pet Details</h2>
+                <h2 class="text-lg font-extrabold text-[#023047] mb-1">Personal &amp; Pet Details</h2>
                 <p class="text-xs text-slate-500 mb-6">Save your details for faster checkout and appointment bookings.</p>
 
                 <form id="profileForm" class="space-y-4">
@@ -178,7 +209,7 @@
 
     <!-- Footer -->
     <footer class="bg-[#023047] text-slate-300 py-6 text-center text-xs mt-12">
-        <p>© 2026 AlphaTails Pet Care. All rights reserved.</p>
+        <p>&copy; 2026 AlphaTails Pet Care. All rights reserved.</p>
     </footer>
 
     <!-- Auth & Profile Scripts -->

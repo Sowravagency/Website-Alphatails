@@ -116,13 +116,38 @@ async function handleBookingSubmit(e) {
   const consultRef = 'DOC-' + Math.floor(100000 + Math.random() * 900000);
 
   // 1. Save to Supabase doctor_consultations
-  if (typeof supabaseClient !== 'undefined') {
+  const sb = typeof getSupabase === 'function' ? getSupabase() : window.supabaseClient;
+  let userId = null;
+  try {
+    if (sb && sb.auth) {
+      const { data: { session } } = await sb.auth.getSession();
+      userId = session?.user?.id || null;
+    }
+  } catch (_) {}
+
+  const consultationRecord = {
+    id: consultRef,
+    consultation_ref: consultRef,
+    user_id: userId,
+    owner_name: ownerName,
+    phone: phone,
+    pet_name: 'Pet',
+    doctor_name: service,
+    consultation_mode: 'Clinic Visit',
+    preferred_date: preferredDate,
+    preferred_time: '10:00 AM',
+    symptoms: service,
+    fee: 499.00,
+    status: 'Confirmed',
+    created_at: new Date().toISOString()
+  };
+
+  if (sb) {
     try {
-      const user = supabaseClient.auth?.getUser ? (await supabaseClient.auth.getUser())?.data?.user : null;
-      await supabaseClient
+      await sb
         .from('doctor_consultations')
         .insert([{
-          user_id: user ? user.id : null,
+          user_id: userId,
           consultation_ref: consultRef,
           owner_name: ownerName,
           phone: phone,
@@ -137,6 +162,15 @@ async function handleBookingSubmit(e) {
     } catch (sbErr) {
       console.warn('Consultation Supabase insert notice:', sbErr);
     }
+  }
+
+  // 2. Always backup to localStorage so profile page can display consultations offline/on-failure
+  try {
+    const localConsultations = JSON.parse(localStorage.getItem('alphatails_consultations') || '[]');
+    localConsultations.unshift(consultationRecord);
+    localStorage.setItem('alphatails_consultations', JSON.stringify(localConsultations));
+  } catch (lsErr) {
+    console.warn('localStorage consultation backup failed:', lsErr);
   }
 
   closeBookingModal();

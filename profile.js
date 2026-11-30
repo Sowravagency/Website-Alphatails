@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadMyOrders()
     ]);
 
-    // Attach event listeners for strict CSP compliance (Issue A)
+    // Attach event listeners for strict CSP compliance
     const logoutBtn = document.getElementById('logoutCustomerBtn');
     if (logoutBtn) logoutBtn.addEventListener('click', logoutCustomer);
 
@@ -45,41 +45,84 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (profileForm) profileForm.addEventListener('submit', saveProfileDetails);
 });
 
+// ─── Tab Switching ─────────────────────────────────────────────────────────────
 function switchProfileTab(tabName) {
     const tabs = ['bookings', 'consultations', 'orders', 'details'];
     tabs.forEach(t => {
         document.getElementById(`tabContent-${t}`).classList.toggle('hidden', t !== tabName);
         const btn = document.getElementById(`tabBtn-${t}`);
         if (t === tabName) {
-            btn.className = "profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition";
+            btn.className = 'profile-tab tab-active px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#0f766e] text-white transition';
         } else {
-            btn.className = "profile-tab px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition";
+            btn.className = 'profile-tab tab-inactive px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:border-[#0f766e] transition';
         }
     });
 }
 
-// 1. Load Profile Info
+// ─── Helper: Update tab count badge ───────────────────────────────────────────
+function updateTabCount(badgeId, count) {
+    const badge = document.getElementById(badgeId);
+    if (!badge) return;
+    if (count > 0) {
+        badge.textContent = count;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+}
+
+// ─── Helper: Status badge colour ──────────────────────────────────────────────
+function statusBadgeClass(status) {
+    const s = (status || '').toLowerCase();
+    if (s === 'confirmed' || s === 'completed' || s === 'delivered') return 'bg-teal-100 text-teal-800';
+    if (s === 'cancelled' || s === 'rejected') return 'bg-red-100 text-red-700';
+    if (s === 'processing' || s === 'pending') return 'bg-amber-100 text-amber-800';
+    return 'bg-blue-100 text-blue-800';
+}
+
+// ─── Helper: Safe parse localStorage JSON ─────────────────────────────────────
+function getLocalList(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key) || '[]') || [];
+    } catch {
+        return [];
+    }
+}
+
+// ─── 1. Load & save Profile Details ───────────────────────────────────────────
 async function loadCustomerProfile() {
-    const { data, error } = await supabaseClient
+    // Pull cached local profile as fallback
+    let localProfile = {};
+    try { localProfile = JSON.parse(localStorage.getItem('alphatails_user_profile') || '{}'); } catch {}
+    let localLoc = {};
+    try { localLoc = JSON.parse(localStorage.getItem('alphatails_customer_loc') || '{}'); } catch {}
+
+    const { data } = await supabaseClient
         .from('customer_profiles')
         .select('*')
         .eq('id', currentUser.id)
         .single();
 
-    if (data) {
-        document.getElementById('profName').value = data.full_name || currentUser.user_metadata?.full_name || '';
-        document.getElementById('profPhone').value = data.phone || '';
-        document.getElementById('profPetName').value = data.pet_name || '';
-        document.getElementById('profPetType').value = data.pet_type || 'Dog';
-        document.getElementById('profAddress').value = data.address || '';
-        document.getElementById('profCity').value = data.city || 'Tirupati';
-        document.getElementById('profPincode').value = data.pincode || '';
-    } else {
-        document.getElementById('profName').value = currentUser.user_metadata?.full_name || '';
-    }
+    // Merge: Supabase row takes priority, fallback to local caches, then auth metadata
+    const merged = {
+        full_name: data?.full_name || localProfile?.full_name || currentUser.user_metadata?.full_name || '',
+        phone:     data?.phone     || localProfile?.phone     || localLoc?.phone     || '',
+        pet_name:  data?.pet_name  || localProfile?.pet_name  || '',
+        pet_type:  data?.pet_type  || localProfile?.pet_type  || 'Dog',
+        address:   data?.address   || localProfile?.address   || localLoc?.address   || '',
+        city:      data?.city      || localProfile?.city      || localLoc?.city      || 'Tirupati',
+        pincode:   data?.pincode   || localProfile?.pincode   || localLoc?.pincode   || '',
+    };
+
+    document.getElementById('profName').value    = merged.full_name;
+    document.getElementById('profPhone').value   = merged.phone;
+    document.getElementById('profPetName').value = merged.pet_name;
+    document.getElementById('profPetType').value = merged.pet_type;
+    document.getElementById('profAddress').value = merged.address;
+    document.getElementById('profCity').value    = merged.city;
+    document.getElementById('profPincode').value = merged.pincode;
 }
 
-// 2. Save Profile Info
 async function saveProfileDetails(event) {
     event.preventDefault();
     const btn = document.getElementById('saveProfileBtn');
@@ -89,134 +132,355 @@ async function saveProfileDetails(event) {
     msg.textContent = '';
 
     const updates = {
-        id: currentUser.id,
-        full_name: document.getElementById('profName').value.trim(),
-        phone: document.getElementById('profPhone').value.trim(),
-        pet_name: document.getElementById('profPetName').value.trim(),
-        pet_type: document.getElementById('profPetType').value,
-        address: document.getElementById('profAddress').value.trim(),
-        city: document.getElementById('profCity').value.trim(),
-        pincode: document.getElementById('profPincode').value.trim(),
+        id:         currentUser.id,
+        full_name:  document.getElementById('profName').value.trim(),
+        phone:      document.getElementById('profPhone').value.trim(),
+        pet_name:   document.getElementById('profPetName').value.trim(),
+        pet_type:   document.getElementById('profPetType').value,
+        address:    document.getElementById('profAddress').value.trim(),
+        city:       document.getElementById('profCity').value.trim(),
+        pincode:    document.getElementById('profPincode').value.trim(),
         updated_at: new Date().toISOString()
     };
 
-    const { error } = await supabaseClient
-        .from('customer_profiles')
-        .upsert(updates);
+    const { error } = await supabaseClient.from('customer_profiles').upsert(updates);
 
     if (error) {
-        msg.className = "text-xs font-semibold text-red-600";
-        msg.textContent = "Unable to save profile changes right now. Please try again.";
+        msg.className = 'text-xs font-semibold text-red-600';
+        msg.textContent = 'Unable to save profile changes right now. Please try again.';
     } else {
-        msg.className = "text-xs font-semibold text-teal-700";
-        msg.textContent = "Profile updated successfully!";
+        msg.className = 'text-xs font-semibold text-teal-700';
+        msg.textContent = 'Profile updated successfully!';
         document.getElementById('profileHeaderName').textContent = `Welcome, ${updates.full_name}`;
+
+        // Sync to localStorage so checkout & shop pages pick up changes
+        const profileCache = {
+            full_name: updates.full_name,
+            phone:     updates.phone,
+            pet_name:  updates.pet_name,
+            pet_type:  updates.pet_type,
+            address:   updates.address,
+            city:      updates.city,
+            pincode:   updates.pincode,
+        };
+        localStorage.setItem('alphatails_user_profile', JSON.stringify(profileCache));
+        localStorage.setItem('alphatails_customer_loc', JSON.stringify({
+            phone:   updates.phone,
+            address: updates.address,
+            city:    updates.city,
+            pincode: updates.pincode,
+        }));
     }
 
     btn.disabled = false;
     btn.textContent = 'Save Changes';
 }
 
-// 3. Load Grooming & Boarding Bookings
+// ─── 2. Load Grooming & Boarding Bookings ─────────────────────────────────────
 async function loadMyBookings() {
     const container = document.getElementById('bookingsList');
-    const { data, error } = await supabaseClient
+
+    // Supabase fetch
+    const { data: sbData } = await supabaseClient
         .from('bookings')
         .select('*')
         .eq('user_id', currentUser.id)
         .order('created_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
-        container.innerHTML = `<div class="col-span-full bg-white p-6 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">No bookings yet. <a href="booking.html" class="text-[#0f766e] font-bold underline">Book your first appointment</a></div>`;
+    // Local storage
+    const localBookings = getLocalList('alphatails_bookings').filter(b =>
+        b.user_id === currentUser.id ||
+        b.email   === currentUser.email ||
+        !b.user_id  // created on this client before login
+    );
+
+    // Merge & deduplicate by booking ref/id
+    const seen = new Set();
+    const merged = [];
+    for (const b of [...(sbData || []), ...localBookings]) {
+        const key = b.booking_ref || b.id || b.booking_id;
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        merged.push(b);
+    }
+
+    // Sort by date descending
+    merged.sort((a, b) => {
+        const da = new Date(a.created_at || a.appointment_date || a.date || 0);
+        const db = new Date(b.created_at || b.appointment_date || b.date || 0);
+        return db - da;
+    });
+
+    updateTabCount('bookingsCountBadge', merged.length);
+
+    if (merged.length === 0) {
+        container.innerHTML = `
+            <div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-3">
+                <div class="text-4xl">🐾</div>
+                <p class="text-sm font-semibold text-slate-600">No bookings yet</p>
+                <p class="text-xs text-slate-400">Your grooming, boarding & spa appointments will appear here.</p>
+                <a href="booking.html" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
+                    Book Your First Appointment
+                </a>
+            </div>`;
         return;
     }
 
-    container.innerHTML = data.map(b => `
-        <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm space-y-2">
-            <div class="flex justify-between items-start">
-                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${escapeHtml(b.booking_ref || 'BOOKING')}</span>
-                <span class="text-xs font-bold px-2.5 py-1 rounded-full ${b.status === 'Confirmed' ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}">${escapeHtml(b.status)}</span>
+    // Auto-sync local unsynced bookings in background
+    syncLocalBookings(localBookings);
+
+    container.innerHTML = merged.map(b => {
+        const ref         = escapeHtml(b.booking_ref || b.id || b.booking_id || 'BK–');
+        const service     = escapeHtml(b.service_type || b.service || 'Grooming/Boarding');
+        const date        = escapeHtml(b.appointment_date || b.date || '—');
+        const time        = escapeHtml(b.appointment_time || b.time || '');
+        const pet         = escapeHtml(b.pet_name || b.petName || 'Your Pet');
+        const status      = b.status || 'Pending';
+        const price       = b.price || b.amount || b.total || null;
+        const notes       = b.notes || b.special_instructions || '';
+        const statusClass = statusBadgeClass(status);
+
+        return `
+        <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm space-y-2 hover:shadow-md transition">
+            <div class="flex justify-between items-start gap-2">
+                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${ref}</span>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full ${statusClass}">${escapeHtml(status)}</span>
             </div>
-            <h3 class="font-extrabold text-[#023047] text-sm">${escapeHtml(b.service_type)}</h3>
-            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${escapeHtml(b.appointment_date)} at ${escapeHtml(b.appointment_time)}</p>
-            <p class="text-xs text-slate-500"><i class="fa-solid fa-paw mr-1"></i> Pet: ${escapeHtml(b.pet_name)}</p>
-        </div>
-    `).join('');
+            <h3 class="font-extrabold text-[#023047] text-sm">${service}</h3>
+            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${date}${time ? ' at ' + time : ''}</p>
+            <p class="text-xs text-slate-500"><i class="fa-solid fa-paw mr-1"></i> Pet: ${pet}</p>
+            ${price ? `<p class="text-xs font-bold text-[#023047]">₹${Number(price).toFixed(2)}</p>` : ''}
+            ${notes ? `<p class="text-xs text-slate-400 italic">${escapeHtml(notes)}</p>` : ''}
+        </div>`;
+    }).join('');
 }
 
-// 4. Load Doctor Consultations
+async function syncLocalBookings(localBookings) {
+    for (const b of localBookings) {
+        if (b.synced || b.user_id === currentUser.id) continue;
+        try {
+            await supabaseClient.from('bookings').upsert({ ...b, user_id: currentUser.id });
+            // Mark synced in localStorage
+            const list = getLocalList('alphatails_bookings').map(x =>
+                (x.id === b.id || x.booking_ref === b.booking_ref) ? { ...x, synced: true, user_id: currentUser.id } : x
+            );
+            localStorage.setItem('alphatails_bookings', JSON.stringify(list));
+        } catch {}
+    }
+}
+
+// ─── 3. Load Doctor Consultations ─────────────────────────────────────────────
 async function loadMyConsultations() {
     const container = document.getElementById('consultationsList');
-    const { data, error } = await supabaseClient
+
+    const { data: sbData } = await supabaseClient
         .from('doctor_consultations')
         .select('*')
         .eq('user_id', currentUser.id)
         .order('created_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
-        container.innerHTML = `<div class="col-span-full bg-white p-6 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">No doctor consultations yet. <a href="consultation.html" class="text-[#0f766e] font-bold underline">Book a vet visit</a></div>`;
+    const localConsults = getLocalList('alphatails_consultations').filter(c =>
+        c.user_id === currentUser.id ||
+        c.email   === currentUser.email ||
+        c.phone   === currentUser.phone  ||
+        !c.user_id
+    );
+
+    // Merge & deduplicate by consultation_ref
+    const seen = new Set();
+    const merged = [];
+    for (const c of [...(sbData || []), ...localConsults]) {
+        const key = c.consultation_ref || c.id;
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        merged.push(c);
+    }
+
+    merged.sort((a, b) => {
+        const da = new Date(a.created_at || a.preferred_date || 0);
+        const db = new Date(b.created_at || b.preferred_date || 0);
+        return db - da;
+    });
+
+    updateTabCount('consultationsCountBadge', merged.length);
+
+    if (merged.length === 0) {
+        container.innerHTML = `
+            <div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-3">
+                <div class="text-4xl">🩺</div>
+                <p class="text-sm font-semibold text-slate-600">No consultations yet</p>
+                <p class="text-xs text-slate-400">Your veterinary consultation bookings will appear here.</p>
+                <a href="consultation.html" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
+                    Book a Vet Visit
+                </a>
+            </div>`;
         return;
     }
 
-    container.innerHTML = data.map(c => `
-        <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm space-y-2">
-            <div class="flex justify-between items-start">
-                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${escapeHtml(c.consultation_ref || 'CONSULT')}</span>
-                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-teal-100 text-teal-800">${escapeHtml(c.status)}</span>
+    // Auto-sync in background
+    syncLocalConsultations(localConsults);
+
+    container.innerHTML = merged.map(c => {
+        const ref      = escapeHtml(c.consultation_ref || c.id || 'CN–');
+        const doctor   = escapeHtml(c.doctor_name || c.vet_name || 'Veterinarian');
+        const mode     = escapeHtml(c.consultation_mode || c.mode || 'Clinic Visit');
+        const date     = escapeHtml(c.preferred_date || c.date || '—');
+        const time     = escapeHtml(c.preferred_time || c.time || '');
+        const symptoms = escapeHtml(c.symptoms || c.complaint || '');
+        const fee      = c.fee || c.consultation_fee || null;
+        const status   = c.status || 'Pending';
+        const statusClass = statusBadgeClass(status);
+
+        return `
+        <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm space-y-2 hover:shadow-md transition">
+            <div class="flex justify-between items-start gap-2">
+                <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${ref}</span>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full ${statusClass}">${escapeHtml(status)}</span>
             </div>
-            <h3 class="font-extrabold text-[#023047] text-sm">${escapeHtml(c.doctor_name)} (${escapeHtml(c.consultation_mode)})</h3>
-            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${escapeHtml(c.preferred_date)} • ${escapeHtml(c.preferred_time)}</p>
-            <p class="text-xs text-slate-600">Symptoms: ${escapeHtml(c.symptoms)}</p>
-        </div>
-    `).join('');
+            <h3 class="font-extrabold text-[#023047] text-sm">${doctor}
+                <span class="text-xs font-normal text-slate-500 ml-1">(${mode})</span>
+            </h3>
+            <p class="text-xs text-slate-500"><i class="fa-regular fa-calendar mr-1"></i> ${date}${time ? ' • ' + time : ''}</p>
+            ${symptoms ? `<p class="text-xs text-slate-600"><span class="font-semibold">Symptoms:</span> ${symptoms}</p>` : ''}
+            ${fee ? `<p class="text-xs font-bold text-[#023047]">Fee: ₹${Number(fee).toFixed(2)}</p>` : ''}
+        </div>`;
+    }).join('');
 }
 
-// 5. Load Shop Orders
+async function syncLocalConsultations(localConsults) {
+    for (const c of localConsults) {
+        if (c.synced || c.user_id === currentUser.id) continue;
+        try {
+            await supabaseClient.from('doctor_consultations').upsert({ ...c, user_id: currentUser.id });
+            const list = getLocalList('alphatails_consultations').map(x =>
+                (x.id === c.id || x.consultation_ref === c.consultation_ref) ? { ...x, synced: true, user_id: currentUser.id } : x
+            );
+            localStorage.setItem('alphatails_consultations', JSON.stringify(list));
+        } catch {}
+    }
+}
+
+// ─── 4. Load Shop Orders ───────────────────────────────────────────────────────
 async function loadMyOrders() {
     const container = document.getElementById('ordersList');
-    let { data, error } = await supabaseClient
+
+    // Try shop_orders first, fallback to orders table
+    let sbData = null;
+    const primary = await supabaseClient
         .from('shop_orders')
         .select('*')
         .eq('user_id', currentUser.id)
         .order('created_at', { ascending: false });
 
-    // Fallback to orders table if shop_orders is not yet present
-    if (error || !data || data.length === 0) {
+    if (primary.data && primary.data.length > 0) {
+        sbData = primary.data;
+    } else {
         const fallback = await supabaseClient
             .from('orders')
             .select('*')
             .eq('user_id', currentUser.id)
             .order('created_at', { ascending: false });
-        if (fallback.data && fallback.data.length > 0) {
-            data = fallback.data;
-            error = null;
-        }
+        if (fallback.data && fallback.data.length > 0) sbData = fallback.data;
     }
 
-    if (error || !data || data.length === 0) {
-        container.innerHTML = `<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">No shop orders yet. <a href="shop.html" class="text-[#0f766e] font-bold underline">Explore AlphaTails Shop</a></div>`;
+    // Local storage orders
+    const localOrders = getLocalList('alphatails_orders').filter(o =>
+        o.user_id === currentUser.id ||
+        o.email   === currentUser.email ||
+        !o.user_id
+    );
+
+    // Merge & deduplicate by order_ref
+    const seen = new Set();
+    const merged = [];
+    for (const o of [...(sbData || []), ...localOrders]) {
+        const key = o.order_ref || o.id;
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        merged.push(o);
+    }
+
+    merged.sort((a, b) => {
+        const da = new Date(a.created_at || 0);
+        const db = new Date(b.created_at || 0);
+        return db - da;
+    });
+
+    updateTabCount('ordersCountBadge', merged.length);
+
+    if (merged.length === 0) {
+        container.innerHTML = `
+            <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-3">
+                <div class="text-4xl">🛍️</div>
+                <p class="text-sm font-semibold text-slate-600">No shop orders yet</p>
+                <p class="text-xs text-slate-400">Your pet accessory orders will appear here once placed.</p>
+                <a href="shop.html" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-[#0f766e] text-white font-bold text-xs hover:bg-[#115e59] transition">
+                    Explore AlphaTails Shop
+                </a>
+            </div>`;
         return;
     }
 
-    container.innerHTML = data.map(o => {
-        const itemSummary = Array.isArray(o.items)
-            ? o.items.map(i => `${escapeHtml(i.name)} (x${escapeHtml(i.qty)})`).join(', ')
-            : 'Pet Accessories';
+    // Auto-sync in background
+    syncLocalOrders(localOrders);
+
+    container.innerHTML = merged.map(o => {
+        // Normalise items from various schema shapes
+        let items = [];
+        if (Array.isArray(o.items)) {
+            items = o.items;
+        } else if (o.raw_items_snapshot) {
+            try { items = JSON.parse(o.raw_items_snapshot); } catch { items = []; }
+            if (!Array.isArray(items)) items = [];
+        }
+
+        const itemSummary = items.length
+            ? items.map(i => `${escapeHtml(i.name || i.product_name || 'Item')} (x${escapeHtml(String(i.qty || i.quantity || 1))})`).join(', ')
+            : escapeHtml(o.item_summary || 'Pet Accessories');
+
+        const dispatchHub = o.dispatch_store
+            || (o.raw_items_snapshot && (() => { try { return JSON.parse(o.raw_items_snapshot)?.dispatch_store; } catch { return null; } })())
+            || null;
+
+        const ref           = escapeHtml(o.order_ref || o.id || 'ORD–');
+        const status        = o.order_status || o.status || 'Pending';
+        const statusClass   = statusBadgeClass(status);
+        const deliveryAddr  = escapeHtml(o.delivery_address || o.address || '—');
+        const city          = escapeHtml(o.city || '');
+        const total         = Number(o.total_amount || o.grand_total || o.total || 0).toFixed(2);
+        const payMethod     = escapeHtml(o.payment_method || 'COD');
+        const payStatus     = escapeHtml(o.payment_status || 'Pending');
+
         return `
-            <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm flex flex-col sm:flex-row justify-between gap-4">
-                <div class="space-y-1.5">
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${escapeHtml(o.order_ref || 'ORDER')}</span>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800">${escapeHtml(o.order_status || 'Pending')}</span>
+        <div class="bg-white p-5 rounded-2xl border border-[#ccfbf1] shadow-sm hover:shadow-md transition">
+            <div class="flex flex-col sm:flex-row justify-between gap-4">
+                <div class="space-y-1.5 flex-grow">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-extrabold text-[#0f766e] bg-[#f0fdfa] px-2.5 py-1 rounded-lg">${ref}</span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full ${statusClass}">${escapeHtml(status)}</span>
                     </div>
                     <p class="text-sm font-bold text-[#023047]">${itemSummary}</p>
-                    <p class="text-xs text-slate-500">Deliver to: ${escapeHtml(o.delivery_address || 'Local Delivery')}, ${escapeHtml(o.city || '')}</p>
+                    ${dispatchHub ? `<p class="text-xs text-slate-500"><i class="fa-solid fa-store mr-1"></i> Dispatch Hub: ${escapeHtml(dispatchHub)}</p>` : ''}
+                    <p class="text-xs text-slate-500"><i class="fa-solid fa-location-dot mr-1"></i> ${deliveryAddr}${city ? ', ' + city : ''}</p>
                 </div>
                 <div class="sm:text-right shrink-0">
-                    <p class="text-lg font-extrabold text-[#023047]">₹${Number(o.total_amount || 0).toFixed(2)}</p>
-                    <p class="text-xs text-slate-400">${escapeHtml(o.payment_method || 'COD')} (${escapeHtml(o.payment_status || 'Pending')})</p>
+                    <p class="text-lg font-extrabold text-[#023047]">₹${total}</p>
+                    <p class="text-xs text-slate-400">${payMethod} <span class="font-semibold">(${payStatus})</span></p>
                 </div>
             </div>
-        `;
+        </div>`;
     }).join('');
+}
+
+async function syncLocalOrders(localOrders) {
+    for (const o of localOrders) {
+        if (o.synced || o.user_id === currentUser.id) continue;
+        try {
+            await supabaseClient.from('shop_orders').upsert({ ...o, user_id: currentUser.id });
+            const list = getLocalList('alphatails_orders').map(x =>
+                (x.id === o.id || x.order_ref === o.order_ref) ? { ...x, synced: true, user_id: currentUser.id } : x
+            );
+            localStorage.setItem('alphatails_orders', JSON.stringify(list));
+        } catch {}
+    }
 }

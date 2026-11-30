@@ -1162,36 +1162,53 @@ async function handleOrderSubmit(e) {
   const grandTotal = subtotal + delivery.fee;
   const orderRef = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
 
-  const orderPayload = {
+  // Retrieve authenticated user_id from session (safe for guest users)
+  const sb = typeof getSupabase === 'function' ? getSupabase() : window.supabaseClient;
+  let currentUserId = null;
+  try {
+    if (sb && sb.auth) {
+      const { data: { session } } = await sb.auth.getSession();
+      currentUserId = session?.user?.id || null;
+    }
+  } catch (_) {}
+
+  // Build dbPayload with ONLY valid shop_orders columns (extras go into raw_items_snapshot)
+  const dbPayload = {
+    user_id: currentUserId,
     order_ref: orderRef,
     customer_name: name,
     phone: phone,
     delivery_address: address,
+    shipping_address: address,
     city: city,
     pincode: pincode,
-    items: cartItems,
-    items_subtotal: subtotal,
-    delivery_distance_km: delivery.distanceKm,
-    delivery_fee: delivery.fee,
     total_amount: grandTotal,
     payment_method: paymentMethod,
     payment_status: paymentMethod === 'Online' ? 'Paid' : 'Pending',
     order_status: 'Processing',
-    dispatch_store: customerLocation.assignedStore ? customerLocation.assignedStore.name : "AlphaTails Main Clinic",
-    dispatch_store_id: customerLocation.assignedStore ? customerLocation.assignedStore.id : "hub-1",
+    items: cartItems,
+    raw_items_snapshot: {
+      items: cartItems,
+      items_subtotal: subtotal,
+      delivery_distance_km: delivery.distanceKm,
+      delivery_fee: delivery.fee,
+      dispatch_store: customerLocation.assignedStore ? customerLocation.assignedStore.name : "AlphaTails Main Clinic",
+      dispatch_store_id: customerLocation.assignedStore ? customerLocation.assignedStore.id : "hub-1"
+    },
     created_at: new Date().toISOString()
   };
 
+  // orderPayload mirrors dbPayload for localStorage (includes user_id)
+  const orderPayload = { ...dbPayload };
+
   try {
-    if (typeof supabaseClient !== 'undefined') {
-      const { data, error } = await supabaseClient
+    if (sb) {
+      const { error } = await sb
         .from('shop_orders')
-        .insert([orderPayload]);
+        .insert([dbPayload]);
 
       if (error) {
-        console.warn('Supabase shop_orders table insert error, falling back:', error.message);
-        // Fallback to orders table
-        await supabaseClient.from('orders').insert([orderPayload]);
+        console.warn('Supabase shop_orders insert error:', error.message);
       }
     }
 
