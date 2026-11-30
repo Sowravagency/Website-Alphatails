@@ -413,6 +413,10 @@ async function runTestSuite() {
       await page.goto(`${BASE_URL}/checkout.html`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(400);
 
+      // Detect location to compute delivery fee
+      await page.click('#detectLocationBtn');
+      await page.waitForTimeout(600);
+
       const checkoutBodyText = await page.innerText('body');
       const forbiddenPatterns = [
         /₹\s*15\s*\/\s*km/i,

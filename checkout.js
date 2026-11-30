@@ -260,8 +260,12 @@ function loadSavedCustomerLocation() {
     const saved = localStorage.getItem("alphatails_customer_loc");
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (parsed && typeof parsed.distanceKm === "number") {
-        customerLocation = parsed;
+      if (parsed) {
+        // Do NOT automatically restore distanceKm on initial load (set customerLocation.distanceKm = null)
+        customerLocation = {
+          ...parsed,
+          distanceKm: null
+        };
         // Verify or assign nearest store if not already set
         if (!customerLocation.assignedStore && customerLocation.lat && customerLocation.lon) {
           customerLocation.assignedStore = findNearestStore(customerLocation.lat, customerLocation.lon);
@@ -270,6 +274,12 @@ function loadSavedCustomerLocation() {
     }
   } catch (err) {
     console.warn("Could not parse saved customer location:", err);
+  }
+
+  // Ensure distanceKm is null on initial load
+  customerLocation.distanceKm = null;
+  if (customerLocation.assignedStore) {
+    customerLocation.assignedStore.distanceKm = null;
   }
 
   // If no store assigned yet, pick default main store
@@ -282,7 +292,7 @@ function loadSavedCustomerLocation() {
       lat: defaultStore.lat,
       lon: defaultStore.lon,
       phone: defaultStore.phone,
-      distanceKm: customerLocation.distanceKm || 0
+      distanceKm: null
     };
   }
 }
@@ -372,6 +382,7 @@ function renderBillBreakdown() {
   const totalAmountEl = document.getElementById("billTotalAmount");
   const stickyGrandTotalEl = document.getElementById("stickyGrandTotal");
   const placeOrderBtn = document.getElementById("placeOrderBtn");
+  const placeOrderBtnText = document.getElementById("placeOrderBtnText");
 
   if (itemsSubtotalEl) {
     itemsSubtotalEl.textContent = `₹${itemsSubtotal}`;
@@ -393,27 +404,39 @@ function renderBillBreakdown() {
     }
     if (stickyGrandTotalEl) {
       stickyGrandTotalEl.textContent = `₹${grandTotal}`;
+      stickyGrandTotalEl.className = "sticky-price-val text-teal-900";
     }
     if (placeOrderBtn) {
       placeOrderBtn.disabled = false;
+      if (placeOrderBtnText) {
+        placeOrderBtnText.textContent = "Confirm & Place Order";
+      } else {
+        placeOrderBtn.textContent = "Confirm & Place Order";
+      }
     }
   } else {
     deliveryFee = null;
     grandTotal = null;
 
     if (deliveryFeeEl) {
-      deliveryFeeEl.textContent = "Pending location access";
-      deliveryFeeEl.className = "bill-amount-val text-amber-700 font-semibold";
+      deliveryFeeEl.textContent = "Detect location to calculate";
+      deliveryFeeEl.className = "bill-amount-val text-slate-400 bg-slate-100 border border-slate-200 rounded px-2 py-0.5 text-xs font-medium";
     }
     if (totalAmountEl) {
-      totalAmountEl.textContent = "Pending delivery calculation";
-      totalAmountEl.className = "bill-amount-val text-slate-500 font-medium text-xs";
+      totalAmountEl.textContent = `₹${itemsSubtotal} (Excl. delivery)`;
+      totalAmountEl.className = "bill-amount-val text-slate-400 font-medium text-xs";
     }
     if (stickyGrandTotalEl) {
-      stickyGrandTotalEl.textContent = "Pending";
+      stickyGrandTotalEl.textContent = "Location Required";
+      stickyGrandTotalEl.className = "sticky-price-val text-slate-400 font-semibold text-sm";
     }
     if (placeOrderBtn) {
       placeOrderBtn.disabled = true;
+      if (placeOrderBtnText) {
+        placeOrderBtnText.textContent = "Detect Location to Place Order";
+      } else {
+        placeOrderBtn.textContent = "Detect Location to Place Order";
+      }
     }
   }
 }
@@ -822,6 +845,31 @@ function showOrderConfirmationScreen(order) {
   if (overlay) {
     overlay.classList.remove("hidden");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // 4-second countdown & auto-redirect to index.html
+  let seconds = 4;
+  const countdownEl = document.getElementById("confCountdown");
+  if (countdownEl) {
+    countdownEl.textContent = String(seconds);
+  }
+
+  const timer = setInterval(() => {
+    seconds -= 1;
+    if (countdownEl) {
+      countdownEl.textContent = String(Math.max(0, seconds));
+    }
+    if (seconds <= 0) {
+      clearInterval(timer);
+      window.location.href = "index.html";
+    }
+  }, 1000);
+
+  const returnBtn = document.getElementById("returnHomepageBtn");
+  if (returnBtn) {
+    returnBtn.addEventListener("click", () => {
+      clearInterval(timer);
+    });
   }
 }
 

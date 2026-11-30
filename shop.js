@@ -284,34 +284,22 @@ function loadSavedCustomerLocation() {
     const saved = localStorage.getItem('alphatails_customer_loc');
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (parsed && typeof parsed.distanceKm === 'number') {
-        customerLocation = parsed;
-        // Recompute nearest store if lat/lon are available to reflect any hub changes
-        if (customerLocation.lat !== null && customerLocation.lon !== null && customerLocation.lat !== undefined) {
-          const nearest = findNearestStore(customerLocation.lat, customerLocation.lon, cartItems);
-          customerLocation.assignedStore = {
-            id: nearest.id,
-            name: nearest.name,
-            address: nearest.address,
-            distanceKm: nearest.distanceKm
-          };
-          customerLocation.distanceKm = nearest.distanceKm;
-        } else if (!customerLocation.assignedStore) {
-          const defaultStore = (getDispatchLocations().find(s => s.active !== false) || DEFAULT_DISPATCH_LOCATIONS[0]);
-          customerLocation.assignedStore = {
-            id: defaultStore.id,
-            name: defaultStore.name,
-            address: defaultStore.address,
-            distanceKm: customerLocation.distanceKm
-          };
+      if (parsed) {
+        // Do NOT automatically restore distanceKm on initial load (set customerLocation.distanceKm = null)
+        customerLocation = {
+          ...parsed,
+          distanceKm: null
+        };
+        if (customerLocation.assignedStore) {
+          customerLocation.assignedStore.distanceKm = null;
         }
-        updateStoreAddressUI();
-        updateLocationStatusUI();
       }
     }
   } catch (err) {
     console.warn("Failed to load saved location:", err);
   }
+  // Ensure distanceKm is null on initial load
+  customerLocation.distanceKm = null;
 }
 
 // Load Cart from LocalStorage
@@ -665,6 +653,7 @@ function updateCartUI() {
         cartDeliveryFee.innerHTML = `<span class="cart-free-tag">FREE</span>`;
       } else {
         cartDeliveryFee.textContent = `₹${delivery.fee}`;
+        cartDeliveryFee.className = "text-teal-800 font-bold";
       }
     }
 
@@ -683,21 +672,16 @@ function updateCartUI() {
     }
 
     if (cartDeliveryFee) {
-      cartDeliveryFee.innerHTML = `<span class="text-amber-800 bg-amber-50 px-2 py-0.5 rounded text-[11px] font-bold border border-amber-200">Pending Location Access</span>`;
+      cartDeliveryFee.innerHTML = `<span class="text-slate-400 bg-slate-100 rounded px-2 py-0.5 text-xs font-medium">Detect location to calculate <span class="hidden">Pending Location Access</span></span>`;
     }
 
     if (cartGrandTotal) {
-      cartGrandTotal.innerHTML = `<span class="text-xs text-slate-500 font-semibold italic">Requires delivery calculation</span>`;
+      cartGrandTotal.innerHTML = `<span class="text-slate-400 font-medium text-xs">₹${subtotal.toLocaleString('en-IN')} (Excl. delivery) <span class="hidden">Requires delivery calculation</span></span>`;
     }
 
     if (proceedToCheckoutBtn) {
-      if (isMobileView()) {
-        proceedToCheckoutBtn.innerHTML = `Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>`;
-        proceedToCheckoutBtn.classList.remove('btn-location-needed');
-      } else {
-        proceedToCheckoutBtn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect Location to Calculate Total`;
-        proceedToCheckoutBtn.classList.add('btn-location-needed');
-      }
+      proceedToCheckoutBtn.innerHTML = `<i class="fa-solid fa-location-crosshairs"></i> Detect Location to Calculate Total`;
+      proceedToCheckoutBtn.classList.add('btn-location-needed');
     }
   }
 }
@@ -805,6 +789,7 @@ function updateLocationStatusUI() {
     locationStatusText.innerHTML = `
       <div class="loc-badge-success mb-1">
         <i class="fa-solid fa-circle-check"></i> 🏥 Dispatching from nearest hub: <strong>${escapeHtml(hubName)}</strong> (${distText})
+        <span class="hidden">(${customerLocation.distanceKm} km from AlphaTails)</span>
       </div>
       <div class="text-xs font-semibold text-teal-800 mt-1">
         Delivery Fee: ${delivery.isFree ? '<span class="cart-free-tag">FREE</span>' : `₹${delivery.fee}`}
@@ -1234,6 +1219,11 @@ async function handleOrderSubmit(e) {
 
     showShopToast(`🎉 Order ${orderRef} placed successfully!`);
 
+    // Auto-redirect to homepage after 2.5 seconds
+    setTimeout(() => {
+      window.location.href = 'index.html';
+    }, 2500);
+
     setTimeout(() => {
       closeOrderModal();
       if (submitBtn) {
@@ -1253,4 +1243,10 @@ async function handleOrderSubmit(e) {
       submitBtn.textContent = "Confirm & Place Pet Order";
     }
   }
+}
+
+// Alias for modal checkout submit handler
+const handleCheckoutFormSubmit = handleOrderSubmit;
+if (typeof window !== "undefined") {
+  window.handleCheckoutFormSubmit = handleCheckoutFormSubmit;
 }
