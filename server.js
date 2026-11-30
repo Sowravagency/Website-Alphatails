@@ -26,6 +26,7 @@ app.use(helmet({
             defaultSrc: ["'self'"],
             scriptSrc: [
                 "'self'",
+                "https://cdn.tailwindcss.com",
                 "https://cdn.jsdelivr.net",
                 "https://cdnjs.cloudflare.com"
             ],
@@ -42,7 +43,8 @@ app.use(helmet({
                 "'self'",
                 "https://hknuzqtfqpfulsgaqnhh.supabase.co",
                 "wss://hknuzqtfqpfulsgaqnhh.supabase.co",
-                "https://formspree.io"
+                "https://formspree.io",
+                "https://api.emailjs.com"
             ],
             frameAncestors: ["'none'"],
             baseUri: ["'self'"],
