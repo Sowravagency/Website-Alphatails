@@ -1,5 +1,6 @@
 node_modules
 .env
+.dev.vars
+.wrangler/
 # Added by code-review-graph
 .code-review-graph/
-.vercel

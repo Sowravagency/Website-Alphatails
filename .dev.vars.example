@@ -1,0 +1,22 @@
+# ==============================================================================
+# ALPHATAILS: CLOUDFLARE PAGES LOCAL DEVELOPMENT VARIABLES (.dev.vars)
+# Copy this file to .dev.vars for local `wrangler pages dev .` execution.
+# Never commit .dev.vars to version control.
+# ==============================================================================
+
+# Supabase Configuration
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_ANON_KEY=
+
+# Cloudflare R2 Public Base URL (e.g. https://pub-xxxx.r2.dev or https://media.alphatails.in)
+R2_PUBLIC_BASE_URL=
+
+# Administrator Authorization (Optional static API key for backend automation / tests)
+ADMIN_API_KEY=
+
+# Twilio SMS Gateway (Web Standard REST API)
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_PHONE_NUMBER=
+TWILIO_MESSAGING_SERVICE_SID=

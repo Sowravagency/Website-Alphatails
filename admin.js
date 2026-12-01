@@ -747,39 +747,70 @@ function showAdminToast(message, type = 'info', durationMs = 4500) {
     };
 }
 
-// Upload Image to Cloudflare R2 with optional server-side Supabase auto-sync
-async function uploadImageToCloudflareR2({ dataUrl, folder = 'products', targetEntity = null, statusCallback = null }) {
-    if (!dataUrl || typeof dataUrl !== 'string') {
+// Convert a base64 data URL into a binary Blob for multipart/form-data upload
+function dataUrlToBlob(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) {
+        throw new Error('Invalid data URL provided for Blob conversion.');
+    }
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) {
+        throw new Error('Malformed data URL payload.');
+    }
+    const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+    const mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/jpeg';
+    const binaryStr = atob(parts[1]);
+    const len = binaryStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+}
+
+// Upload Image to Cloudflare R2 using multipart/form-data with optional server-side Supabase auto-sync
+async function uploadImageToCloudflareR2({ file = null, dataUrl = null, filename = null, folder = 'products', targetEntity = null, statusCallback = null }) {
+    let fileOrBlob = file;
+    if (!fileOrBlob && dataUrl && typeof dataUrl === 'string') {
+        fileOrBlob = dataUrlToBlob(dataUrl);
+    }
+    if (!fileOrBlob || !(fileOrBlob instanceof Blob)) {
         throw new Error('No image file or data URL payload provided.');
     }
 
     if (statusCallback) statusCallback('Authenticating session...');
     const token = await getAdminAuthToken();
 
-    const headers = {
-        'Content-Type': 'application/json'
-    };
+    const headers = {};
     if (token) {
         headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const payload = {
-        dataUrl,
-        folder
+    const mimeExtMap = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+        'image/avif': 'avif'
     };
+    const resolvedExt = mimeExtMap[(fileOrBlob.type || '').toLowerCase()] || 'jpg';
+    const resolvedFilename = filename || (fileOrBlob instanceof File && fileOrBlob.name ? fileOrBlob.name : `upload.${resolvedExt}`);
+
+    const formData = new FormData();
+    formData.append('file', fileOrBlob, resolvedFilename);
+    formData.append('folder', folder);
 
     if (targetEntity && targetEntity.table && targetEntity.recordId) {
-        payload.table = targetEntity.table;
-        payload.recordId = targetEntity.recordId;
-        payload.column = targetEntity.column || 'image_url';
+        formData.append('table', targetEntity.table);
+        formData.append('recordId', String(targetEntity.recordId));
+        formData.append('column', targetEntity.column || 'image_url');
     }
 
     if (statusCallback) statusCallback('Uploading to Cloudflare R2...');
 
+    // Do NOT set Content-Type header manually so the browser sets the multipart/form-data boundary
     const response = await fetch('/api/upload-image', {
         method: 'POST',
         headers,
-        body: JSON.stringify(payload)
+        body: formData
     });
 
     const result = await response.json().catch(() => ({}));
@@ -963,8 +994,10 @@ async function resolveProductImageUrl(file, fallbackDataUrl, targetEntity = null
     }
 
     let dataUrl = fallbackDataUrl;
+    let filename = null;
 
     if (file && (file instanceof Blob)) {
+        filename = file.name || null;
         const processed = await processImageFile(file);
         dataUrl = processed.dataUrl;
     }
@@ -978,6 +1011,7 @@ async function resolveProductImageUrl(file, fallbackDataUrl, targetEntity = null
     try {
         const uploadResult = await uploadImageToCloudflareR2({
             dataUrl,
+            filename,
             folder: 'products',
             targetEntity
         });
@@ -1022,6 +1056,7 @@ async function handleEditFileSelect(event) {
 
         const uploadResult = await uploadImageToCloudflareR2({
             dataUrl: processed.dataUrl,
+            filename: file.name,
             folder: 'products',
             targetEntity,
             statusCallback: (msg) => {

@@ -1,0 +1,7 @@
+name = "website-alphatails"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "."
+
+[[r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "alphatails-images"
