@@ -1,0 +1,314 @@
+/**
+ * AUTOMATED CONTRACT SUITE: CLOUDFLARE PAGES CASHFREE PAYMENT FUNCTIONS
+ * Tests functions/api/payments/{config,create-order,verify-order,webhook}.js
+ */
+
+const assert = require("assert");
+const path = require("path");
+const { pathToFileURL } = require("url");
+
+async function run() {
+  console.log("==================================================================");
+  console.log("  AUTOMATED VERIFICATION: CLOUDFLARE PAGES CASHFREE FUNCTIONS     ");
+  console.log("==================================================================");
+
+  const configMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/payments/config.js")).href
+  );
+  const createOrderMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/payments/create-order.js")).href
+  );
+  const verifyOrderMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/payments/verify-order.js")).href
+  );
+  const webhookMod = await import(
+    pathToFileURL(path.resolve(__dirname, "../functions/api/payments/webhook.js")).href
+  );
+
+  let passed = 0;
+  async function test(name, fn) {
+    await fn();
+    console.log(`  ✓ ${name}`);
+    passed++;
+  }
+
+  const originalFetch = global.fetch;
+
+  try {
+    // --- 1. config.js ---
+    console.log("\n[Group 1: /api/payments/config]");
+    await test("Reports configured: false and mode: unconfigured when keys are missing", async () => {
+      const res = await configMod.onRequestGet({ env: {} });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.ok, false);
+      assert.strictEqual(data.configured, false);
+      assert.strictEqual(data.mode, "unconfigured");
+      assert.strictEqual(data.reason, "CASHFREE_NOT_CONFIGURED");
+    });
+
+    await test("Reports configured: true and active env when keys are present", async () => {
+      const res = await configMod.onRequestGet({
+        env: {
+          CASHFREE_APP_ID: "CF_TEST_APP",
+          CASHFREE_SECRET_KEY: "cfsk_test_secret",
+          CASHFREE_ENV: "production",
+          CASHFREE_API_VERSION: "2023-08-01"
+        }
+      });
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.configured, true);
+      assert.strictEqual(data.mode, "production");
+      assert.strictEqual(data.currency, "INR");
+    });
+
+    // --- 2. create-order.js ---
+    console.log("\n[Group 2: /api/payments/create-order]");
+    await test("Rejects missing Cashfree credentials with 503 CASHFREE_NOT_CONFIGURED (Zero-Fake)", async () => {
+      const req = new Request("https://alphatails.in/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: "ORD-1001",
+          order_amount: 499,
+          customer_name: "Aarav",
+          customer_phone: "9876543210"
+        })
+      });
+      const res = await createOrderMod.onRequestPost({ request: req, env: {} });
+      assert.strictEqual(res.status, 503);
+      const data = await res.json();
+      assert.strictEqual(data.ok, false);
+      assert.strictEqual(data.error, "CASHFREE_NOT_CONFIGURED");
+    });
+
+    await test("Rejects invalid order_amount <= 0 with 400 VALIDATION_ERROR", async () => {
+      const req = new Request("https://alphatails.in/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: "ORD-1002",
+          order_amount: -10,
+          customer_name: "Aarav",
+          customer_phone: "9876543210"
+        })
+      });
+      const res = await createOrderMod.onRequestPost({
+        request: req,
+        env: { CASHFREE_APP_ID: "CF_APP", CASHFREE_SECRET_KEY: "CF_SECRET" }
+      });
+      assert.strictEqual(res.status, 400);
+      const data = await res.json();
+      assert.strictEqual(data.error, "VALIDATION_ERROR");
+    });
+
+    await test("Calls Cashfree /pg/orders with headers and returns payment_session_id", async () => {
+      let capturedUrl = "";
+      let capturedOpts = null;
+      global.fetch = async (url, opts) => {
+        capturedUrl = url;
+        capturedOpts = opts;
+        return new Response(
+          JSON.stringify({
+            cf_order_id: 987654,
+            order_id: "ORD-1003",
+            order_status: "ACTIVE",
+            payment_session_id: "session_live_123"
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      };
+
+      const req = new Request("https://alphatails.in/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: "ORD-1003",
+          order_amount: 1299,
+          customer_name: "Priya",
+          customer_phone: "+919876543210"
+        })
+      });
+
+      const res = await createOrderMod.onRequestPost({
+        request: req,
+        env: {
+          CASHFREE_APP_ID: "CF_APP_ID",
+          CASHFREE_SECRET_KEY: "CF_SECRET_KEY",
+          CASHFREE_ENV: "sandbox"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(capturedUrl, "https://sandbox.cashfree.com/pg/orders");
+      assert.strictEqual(capturedOpts.headers["x-client-id"], "CF_APP_ID");
+      assert.strictEqual(capturedOpts.headers["x-client-secret"], "CF_SECRET_KEY");
+      const sentBody = JSON.parse(capturedOpts.body);
+      assert.strictEqual(sentBody.order_meta.notify_url, "https://alphatails.in/api/payments/webhook");
+
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.payment_session_id, "session_live_123");
+    });
+
+    // --- 3. verify-order.js ---
+    console.log("\n[Group 3: /api/payments/verify-order]");
+    await test("Rejects missing credentials on verify-order with 503 CASHFREE_NOT_CONFIGURED", async () => {
+      const req = new Request("https://alphatails.in/api/payments/verify-order?order_id=ORD-1003", {
+        method: "GET"
+      });
+      const res = await verifyOrderMod.onRequestGet({ request: req, env: {} });
+      assert.strictEqual(res.status, 503);
+      const data = await res.json();
+      assert.strictEqual(data.error, "CASHFREE_NOT_CONFIGURED");
+    });
+
+    await test("Verifies PAID order via GET and PATCHes Supabase shop_orders", async () => {
+      const calls = [];
+      global.fetch = async (url, opts) => {
+        calls.push({ url, method: opts.method, headers: opts.headers, body: opts.body });
+        if (url.includes("cashfree.com/pg/orders/")) {
+          return new Response(
+            JSON.stringify({
+              cf_order_id: 987654,
+              order_id: "ORD-1003",
+              order_status: "PAID",
+              order_amount: 1299,
+              order_currency: "INR"
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(null, { status: 204 });
+      };
+
+      const req = new Request("https://alphatails.in/api/payments/verify-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: "ORD-1003" })
+      });
+
+      const res = await verifyOrderMod.onRequestPost({
+        request: req,
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: "CF_SECRET",
+          CASHFREE_ENV: "production",
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.is_paid, true);
+      assert.strictEqual(data.payment_status, "Paid");
+      assert.strictEqual(calls.length, 2);
+      assert.strictEqual(calls[0].url, "https://api.cashfree.com/pg/orders/ORD-1003");
+      assert.strictEqual(calls[1].method, "PATCH");
+      assert(calls[1].url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1003"));
+    });
+
+    // --- 4. webhook.js ---
+    console.log("\n[Group 4: /api/payments/webhook (HMAC-SHA256)]");
+    await test("Rejects missing signature headers with 401 MISSING_WEBHOOK_SIGNATURE", async () => {
+      const req = new Request("https://alphatails.in/api/payments/webhook", {
+        method: "POST",
+        body: JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK" })
+      });
+      const res = await webhookMod.onRequestPost({
+        request: req,
+        env: { CASHFREE_APP_ID: "CF_APP", CASHFREE_SECRET_KEY: "cf_webhook_secret" }
+      });
+      assert.strictEqual(res.status, 401);
+      const data = await res.json();
+      assert.strictEqual(data.error, "MISSING_WEBHOOK_SIGNATURE");
+    });
+
+    await test("Rejects tampered/invalid HMAC-SHA256 signature with 401 INVALID_WEBHOOK_SIGNATURE", async () => {
+      const rawBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: { order: { order_id: "ORD-1004", order_status: "PAID" } }
+      });
+      const req = new Request("https://alphatails.in/api/payments/webhook", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-webhook-timestamp": "1733000000",
+          "x-webhook-signature": "invalid_signature_base64=="
+        },
+        body: rawBody
+      });
+      const res = await webhookMod.onRequestPost({
+        request: req,
+        env: { CASHFREE_APP_ID: "CF_APP", CASHFREE_SECRET_KEY: "cf_webhook_secret" }
+      });
+      assert.strictEqual(res.status, 401);
+      const data = await res.json();
+      assert.strictEqual(data.error, "INVALID_WEBHOOK_SIGNATURE");
+    });
+
+    await test("Accepts valid Web Crypto HMAC-SHA256 signature and updates Supabase order", async () => {
+      let supabasePatched = false;
+      global.fetch = async (url, opts) => {
+        if (url.includes("/rest/v1/shop_orders?order_ref=eq.ORD-1005") && opts.method === "PATCH") {
+          supabasePatched = true;
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      };
+
+      const secret = "cf_webhook_secret_real";
+      const timestamp = "1733000123";
+      const rawBody = JSON.stringify({
+        type: "PAYMENT_SUCCESS_WEBHOOK",
+        data: {
+          order: { order_id: "ORD-1005", order_status: "PAID" },
+          payment: { payment_status: "SUCCESS", cf_payment_id: "555111" }
+        }
+      });
+
+      const validSig = await webhookMod.computeCashfreeSignature(secret, timestamp, rawBody);
+
+      const req = new Request("https://alphatails.in/api/payments/webhook", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-webhook-timestamp": timestamp,
+          "x-webhook-signature": validSig
+        },
+        body: rawBody
+      });
+
+      const res = await webhookMod.onRequestPost({
+        request: req,
+        env: {
+          CASHFREE_APP_ID: "CF_APP",
+          CASHFREE_SECRET_KEY: secret,
+          SUPABASE_URL: "https://example.supabase.co",
+          SUPABASE_SERVICE_ROLE_KEY: "sb_service_key"
+        }
+      });
+
+      assert.strictEqual(res.status, 200);
+      const data = await res.json();
+      assert.strictEqual(data.ok, true);
+      assert.strictEqual(data.processed, true);
+      assert.strictEqual(data.synced, true);
+      assert.strictEqual(supabasePatched, true);
+    });
+  } finally {
+    global.fetch = originalFetch;
+  }
+
+  console.log("\n------------------------------------------------------------------");
+  console.log(`Results: ${passed}/10 tests passed (0 failed)`);
+  console.log("------------------------------------------------------------------");
+}
+
+run().catch((err) => {
+  console.error("CASHFREE TEST SUITE FAILED:", err);
+  process.exit(1);
+});
